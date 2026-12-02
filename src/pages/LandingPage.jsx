@@ -1,18 +1,7 @@
+import { Trees, User, Sun, BadgeCheck, MapPin, Sprout, Award, Plus, Minus, ArrowRight, ArrowLeft } from 'lucide-react';
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router';
-import {
-  Trees,
-  User,
-  Sun,
-  BadgeCheck,
-  MapPin,
-  Sprout,
-  Award,
-  Plus,
-  Minus,
-  ArrowRight,
-  ArrowLeft,
-} from 'lucide-react';
+import Footer from '../Components/Footer';
 
 const TRANSLATIONS = {
   en: {
@@ -123,7 +112,8 @@ const TRANSLATIONS = {
   },
 };
 
-export default function HomePage() {
+export default function HomePage() {  
+
   const navigate = useNavigate();
   const [lang, setLang] = useState('en');
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
@@ -199,6 +189,12 @@ export default function HomePage() {
             aria-label="Primary navigation"
             className="hidden md:flex items-center gap-8"
           >
+            <Link
+              to={`/donate-tree`}
+              className="font-label text-sm font-medium text-on-surface-variant hover:text-primary transition-colors"
+            > 
+              Trees for My Area 
+            </Link>
             <a
               href="#how-it-works"
               className="font-label text-sm font-medium text-on-surface-variant hover:text-primary transition-colors"
@@ -364,17 +360,15 @@ export default function HomePage() {
                 alt="Lush green tree foliage in morning sunlight"
                 className="w-full h-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-on-surface/40 via-transparent to-transparent" />
+              <div className="absolute inset-0 bg-linear-to-t from-on-surface/40 via-transparent to-transparent" />
             </div>
           </div>
         </section>
 
-        {/* 2. CAMPAIGN LEADER + HOW IT WORKS (Side-by-side on Desktop) */}
         <section
           id="how-it-works"
           className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch scroll-mt-24"
         >
-          {/* Campaign Leader Card (5 Columns on Desktop) */}
           <article className="lg:col-span-5 bg-surface-lowest text-on-surface-lowest rounded-2xl p-6 sm:p-8 shadow-[0_4px_20px_rgba(0,0,0,0.05)] flex flex-col justify-between gap-5">
             <div className="flex flex-col gap-4">
               <span className="self-start px-3 py-1 rounded-full bg-primary-container text-primary font-label text-xs font-semibold">
@@ -403,7 +397,6 @@ export default function HomePage() {
             </footer>
           </article>
 
-          {/* How It Works 3-Step Grid (7 Columns on Desktop) */}
           <div className="lg:col-span-7 bg-surface-lowest rounded-2xl p-6 sm:p-8 shadow-[0_4px_20px_rgba(0,0,0,0.05)] flex flex-col justify-between gap-6">
             <div className="flex flex-col gap-1">
               <h2 className="font-headline text-xl sm:text-2xl font-bold text-primary">
@@ -415,7 +408,6 @@ export default function HomePage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5">
-              {/* Step 1 */}
               <div className="p-4 sm:p-5 rounded-xl bg-surface-container-low border border-outline-variant/60 flex sm:flex-col items-start gap-3.5">
                 <span className="w-11 h-11 rounded-full bg-primary-container text-primary flex items-center justify-center shrink-0">
                   <MapPin className="w-5 h-5" aria-hidden="true" />
@@ -430,7 +422,6 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* Step 2 */}
               <div className="p-4 sm:p-5 rounded-xl bg-surface-container-low border border-outline-variant/60 flex sm:flex-col items-start gap-3.5">
                 <span className="w-11 h-11 rounded-full bg-primary-container text-primary flex items-center justify-center shrink-0">
                   <Sprout className="w-5 h-5" aria-hidden="true" />
@@ -445,7 +436,6 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* Step 3 */}
               <div className="p-4 sm:p-5 rounded-xl bg-surface-container-low border border-outline-variant/60 flex sm:flex-col items-start gap-3.5">
                 <span className="w-11 h-11 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0">
                   <Award className="w-5 h-5" aria-hidden="true" />
@@ -463,7 +453,6 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 3. FAQ ACCORDION SECTION (Centered readable width on Desktop) */}
         <section
           id="faq"
           className="w-full max-w-4xl mx-auto flex flex-col gap-5 sm:gap-6 scroll-mt-24"
@@ -516,53 +505,7 @@ export default function HomePage() {
         </section>
       </main>
 
-      {/* Responsive Footer (Stacked on Mobile -> Horizontal Bar on Tablet/Desktop) */}
-      <footer className="border-t border-outline-variant bg-surface-lowest mt-8">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-start">
-          <div className="flex flex-col sm:flex-row items-center gap-3">
-            <div className="flex items-center gap-2">
-              <span className="w-8 h-8 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
-                <Trees className="w-4 h-4" aria-hidden="true" />
-              </span>
-              <span className="font-headline text-base font-bold text-primary">
-                {t.brandName}
-              </span>
-            </div>
-            <span className="hidden sm:inline text-outline-variant">•</span>
-            <p className="font-body text-xs sm:text-sm text-on-surface-variant">
-              {t.footerTagline}
-            </p>
-          </div>
-
-          <nav
-            aria-label="Footer navigation"
-            className="flex flex-wrap items-center justify-center gap-6"
-          >
-            <Link
-              to="/donate/area"
-              className="font-label text-sm font-medium text-on-surface-variant hover:text-primary transition-colors duration-150"
-            >
-              {t.footerDonate}
-            </Link>
-            <Link
-              to="/my-trees"
-              className="font-label text-sm font-medium text-on-surface-variant hover:text-primary transition-colors duration-150"
-            >
-              {t.myTreesLink}
-            </Link>
-            <Link
-              to="/login"
-              className="font-label text-sm font-medium text-on-surface-variant hover:text-primary transition-colors duration-150"
-            >
-              {t.footerLogin}
-            </Link>
-          </nav>
-
-          <p className="font-body text-xs text-on-surface-variant">
-            {t.footerCopy}
-          </p>
-        </div>
-      </footer>
+      <Footer />
     </div>
   );
 }

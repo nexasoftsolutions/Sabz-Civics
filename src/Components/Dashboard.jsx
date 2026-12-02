@@ -9,6 +9,9 @@ import {
   Calendar,
 } from 'lucide-react';
 import Footer from './Footer';
+import { useEffect, useState } from 'react';
+import { supabase } from '../lib/supaBaseClient';
+import { useNavigate } from 'react-router';
 
 const MOCK_ORDERS = [
   {
@@ -41,6 +44,54 @@ const MOCK_ORDERS = [
 ];
 
 export default function Dashboard() {
+  const [orders, setOrders] = useState([]);
+
+const [googleFullName, setGoogleFullName] = useState('');
+  const [googleEmail, setGoogleEmail] = useState('');
+
+  useEffect(() => {
+    async function getUserData() {
+      // 1. await is safely inside this async function
+      const { data: { user }, error } = await supabase.auth.getUser();
+
+      if (error) {
+        console.error('Error fetching user:', error.message);
+        return;
+      }
+
+      if (user) {
+        setGoogleFullName(user.user_metadata?.full_name || '');
+        setGoogleEmail(user.email || '');
+      }
+    }
+
+    getUserData();
+  }, []);
+  useEffect(() => {
+  async function fetchMyOrders() {
+    const { data, error } = await supabase
+      .from('orders')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (!error && data) setOrders(data);
+  }
+  fetchMyOrders();
+}, []);
+
+const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    const { error } = await supabase.auth.signOut();
+    
+    if (error) {
+      console.error('Error logging out:', error.message);
+    } else {
+      // Successfully logged out, redirect to home or login page
+      navigate('/');
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface antialiased">
       {/* Responsive Sticky White Top Bar */}
@@ -87,13 +138,13 @@ export default function Dashboard() {
 
           {/* Right Action Controls */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <Link
-              to="/"
+            <button
+              onClick={handleLogout}
               className="inline-flex items-center gap-1.5 px-3 sm:px-4 min-h-10 rounded-full bg-surface-container-low text-on-surface-container hover:bg-primary-container font-label text-xs sm:text-sm font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
             >
               <LogOut className="w-4 h-4" aria-hidden="true" />
               <span>Log Out</span>
-            </Link>
+            </button>
 
             <Link
               to={`/donate-tree`}
@@ -167,13 +218,13 @@ export default function Dashboard() {
               Donation History
             </h2>
             <span className="font-label text-xs sm:text-sm font-semibold text-on-surface-variant tabular-nums">
-              {MOCK_ORDERS.length} orders
+              {orders.length} orders
             </span>
           </div>
 
           {/* Responsive Grid: 1 Col Mobile -> 2 Cols Tablet -> 3 Cols Laptop/Desktop */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-            {MOCK_ORDERS.map((order) => (
+            {orders.map((order) => (
               <article
                 key={order.id}
                 className="bg-surface-lowest rounded-2xl p-5 sm:p-6 shadow-[0_4px_20px_rgba(0,0,0,0.05)] border border-outline-variant/50 flex flex-col justify-between gap-4 hover:border-primary/40 transition-colors"

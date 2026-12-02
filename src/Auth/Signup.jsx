@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { supabase } from '../lib/supaBaseClient';
 import {
   Trees,
   Eye,
@@ -20,15 +21,29 @@ export default function SignUp() {
     password: '',
   });
 
-  const handleGoogleSignUp = () => {
-    // Trigger Google OAuth registration here, then continue to area selection
-    navigate('/donate/area');
-  };
+
+const handleGoogleLogin = async () => {
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: `${window.location.origin}/dashboard`,
+    },
+  });
+
+  if (error) {
+    console.error('Google Sign-In Error:', error.message);
+  }
+};
+
+  // const handleGoogleSignUp = () => {
+  //   // Trigger Google OAuth registration here, then continue to area selection
+  //   navigate('/donate/area');
+  // };
 
   const handleSubmit = (e) => {
     e.preventDefault();
     // Register new user with formData, then continue to area selection
-    navigate('/donate/area');
+    navigate('/dashboard');
   };
 
   return (
@@ -187,7 +202,7 @@ export default function SignUp() {
               {/* Continue with Google */}
               <button
                 type="button"
-                onClick={handleGoogleSignUp}
+                onClick={handleGoogleLogin}
                 className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-surface-lowest border border-outline-variant hover:bg-surface-container-low text-on-surface font-label text-sm sm:text-[15px] font-semibold inline-flex items-center justify-center gap-3 transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               >
                 <svg

@@ -388,7 +388,7 @@ export default function ForgotPassword() {
                 <p className="font-body text-sm text-on-surface-variant">
                   Remembered your password?
                   <Link
-                    to="/login"
+                    to="/auth/login"
                     className="font-label text-xs sm:text-sm font-semibold text-primary hover:text-primary-hover underline underline-offset-2 ml-1.5"
                   >
                     Log In

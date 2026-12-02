@@ -1,71 +1,64 @@
-import React, { useState, useMemo } from 'react';
+import { Trees, LogOut, ShoppingBag, ShoppingCart, Plus, Minus, ArrowRight, } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router';
-import {
-  Trees,
-  LogOut,
-  ShoppingBag,
-  ShoppingCart,
-  Plus,
-  Minus,
-  ArrowRight,
-} from 'lucide-react';
+import { supabase } from '../lib/supaBaseClient';
 import Footer from './Footer';
 
-const TREE_CATALOG = [
-  {
-    id: 'neem',
-    name: 'Neem (Azadirachta indica)',
-    category: 'free',
-    price: 0,
-    description:
-      'Fast-growing shade & natural air purifier for streets and schools.',
-    image:
-      'https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?auto=format&fit=crop&w=800&q=80',
-    alt: 'Neem tree sapling',
-  },
-  {
-    id: 'mango',
-    name: 'Grafted Mango',
-    category: 'fruit',
-    price: 300,
-    description:
-      'Fruit-bearing community tree ideal for schoolyards and parks.',
-    image:
-      'https://images.unsplash.com/photo-1553279768-865429fa0078?auto=format&fit=crop&w=800&q=80',
-    alt: 'Grafted Mango tree sapling',
-  },
-  {
-    id: 'shisham',
-    name: 'Shisham (Rosewood)',
-    category: 'free',
-    price: 0,
-    description: 'Hardy native canopy built for hot summers and roadsides.',
-    image:
-      'https://images.unsplash.com/photo-1502082553048-f009c37129b9?auto=format&fit=crop&w=800&q=80',
-    alt: 'Shisham tree sapling',
-  },
-  {
-    id: 'amaltas',
-    name: 'Amaltas (Golden Shower)',
-    category: 'flowering',
-    price: 200,
-    description: 'Bright yellow spring blossoms that attract pollinators.',
-    image:
-      'https://images.unsplash.com/photo-1523348837708-15d4a09cfac2?auto=format&fit=crop&w=800&q=80',
-    alt: 'Amaltas golden shower sapling',
-  },
-  {
-    id: 'guava',
-    name: 'Guava (Amrood)',
-    category: 'fruit',
-    price: 250,
-    description:
-      'Compact fruit tree great for neighbourhood parks and courtyards.',
-    image:
-      'https://images.unsplash.com/photo-1536511132770-e5058c7e8c46?auto=format&fit=crop&w=800&q=80',
-    alt: 'Guava fruit tree sapling',
-  },
-];
+// const TREE_CATALOG = [
+//   {
+//     id: 'neem',
+//     name: 'Neem (Azadirachta indica)',
+//     category: 'free',
+//     price: 0,
+//     description:
+//       'Fast-growing shade & natural air purifier for streets and schools.',
+//     image:
+//       'https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?auto=format&fit=crop&w=800&q=80',
+//     alt: 'Neem tree sapling',
+//   },
+//   {
+//     id: 'mango',
+//     name: 'Grafted Mango',
+//     category: 'fruit',
+//     price: 300,
+//     description:
+//       'Fruit-bearing community tree ideal for schoolyards and parks.',
+//     image:
+//       'https://images.unsplash.com/photo-1553279768-865429fa0078?auto=format&fit=crop&w=800&q=80',
+//     alt: 'Grafted Mango tree sapling',
+//   },
+//   {
+//     id: 'shisham',
+//     name: 'Shisham (Rosewood)',
+//     category: 'free',
+//     price: 0,
+//     description: 'Hardy native canopy built for hot summers and roadsides.',
+//     image:
+//       'https://images.unsplash.com/photo-1502082553048-f009c37129b9?auto=format&fit=crop&w=800&q=80',
+//     alt: 'Shisham tree sapling',
+//   },
+//   {
+//     id: 'amaltas',
+//     name: 'Amaltas (Golden Shower)',
+//     category: 'flowering',
+//     price: 200,
+//     description: 'Bright yellow spring blossoms that attract pollinators.',
+//     image:
+//       'https://images.unsplash.com/photo-1523348837708-15d4a09cfac2?auto=format&fit=crop&w=800&q=80',
+//     alt: 'Amaltas golden shower sapling',
+//   },
+//   {
+//     id: 'guava',
+//     name: 'Guava (Amrood)',
+//     category: 'fruit',
+//     price: 250,
+//     description:
+//       'Compact fruit tree great for neighbourhood parks and courtyards.',
+//     image:
+//       'https://images.unsplash.com/photo-1536511132770-e5058c7e8c46?auto=format&fit=crop&w=800&q=80',
+//     alt: 'Guava fruit tree sapling',
+//   },
+// ];
 
 const CATEGORIES = [
   { id: 'all', label: 'All Trees' },
@@ -75,11 +68,28 @@ const CATEGORIES = [
 ];
 
 export default function TreesProducts() {
+  
   const navigate = useNavigate();
-
+  const [trees, setTrees] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('all');
 
-  // Default cart has 1 Neem sapling selected
+  useEffect(() => {
+    async function fetchTrees() {
+      const { data, error } = await supabase.from('trees').select('*');
+      
+      if (error) {
+        console.error('Error fetching trees from Supabase:', error.message);
+      } else {
+        console.log('Successfully fetched trees:', data);
+        setTrees(data || []);
+      }
+      setLoading(false);
+    }
+    fetchTrees();
+  }, []);
+
+
   const [cart, setCart] = useState({
     neem: 1,
     mango: 0,
@@ -96,12 +106,12 @@ export default function TreesProducts() {
   };
 
   const filteredTrees = useMemo(() => {
-    if (selectedCategory === 'all') return TREE_CATALOG;
-    return TREE_CATALOG.filter((tree) => tree.category === selectedCategory);
+    if (selectedCategory === 'all') return trees;
+    return trees.filter((tree) => tree.category === selectedCategory);
   }, [selectedCategory]);
 
   const { totalQty, totalPrice } = useMemo(() => {
-    return TREE_CATALOG.reduce(
+    return trees.reduce(
       (acc, tree) => {
         const qty = cart[tree.id] || 0;
         acc.totalQty += qty;
@@ -336,7 +346,7 @@ export default function TreesProducts() {
               {totalPrice === 0
                 ? 'Total: FREE'
                 : `Total: PKR ${totalPrice.toLocaleString('en-US')}`}
-            </span>
+       </span>
           </div>
 
           <Link 

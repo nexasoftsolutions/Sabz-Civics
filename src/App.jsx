@@ -1,15 +1,15 @@
-import { Route, Routes } from "react-router"
-import LandingPage from "./pages/LandingPage"
-import Login from "./Auth/Login"
-import SignUp from "./Auth/Signup"
-import ForgotPassword from "./Auth/ForgotPassword"
-import Dashboard from "./Components/Dashboard"
-import TreesProducts from "./Components/TreesProducts"
-import CartPage from "./Components/CartPage"
-import SelectAreaPage from "./Components/SelectAreaPage"
 import SelectDetailsPage from "./Components/SelectDetailsPage"
-import PaymentPage from "./Components/PaymentPage"
+import SelectAreaPage from "./Components/SelectAreaPage"
+import TreesProducts from "./Components/TreesProducts"
 import ThankYouPage from "./Components/ThankyouPage"
+import ForgotPassword from "./Auth/ForgotPassword"
+import PaymentPage from "./Components/PaymentPage"
+import Dashboard from "./Components/Dashboard"
+import LandingPage from "./pages/LandingPage"
+import CartPage from "./Components/CartPage"
+import { Route, Routes } from "react-router"
+import SignUp from "./Auth/Signup"
+import Login from "./Auth/Login"
 
 const App = () => {
   return (
@@ -28,6 +28,7 @@ const App = () => {
         <Route path="/select-details" element={<SelectDetailsPage/>} />
         <Route path="/process-payment" element={<PaymentPage/>} />
         <Route path="/thankyou" element={<ThankYouPage/>} />
+
       </Routes>
     </>
   )

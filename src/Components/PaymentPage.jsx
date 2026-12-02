@@ -10,6 +10,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import Footer from './Footer';
+import { supabase } from '../lib/supaBaseClient';
 
 export default function PaymentPage() {
   const navigate = useNavigate();
@@ -39,6 +40,35 @@ export default function PaymentPage() {
   const [walletPhone, setWalletPhone] = useState(
     stateData.phone || ''
   );
+
+  const handleCompleteOrder = async (orderPayload) => {
+  const { data, error } = await supabase
+    .from('orders')
+    .insert([
+      {
+        order_code: orderPayload.orderId,
+        full_name: orderPayload.fullName,
+        phone: orderPayload.phone,
+        plant_in_name: orderPayload.plantInName,
+        occasion: orderPayload.occasion,
+        message: orderPayload.message,
+        tehsil: orderPayload.tehsil || 'Lahore City',
+        union_council: orderPayload.unionCouncil,
+        trees: orderPayload.selectedTrees,
+        total_price: orderPayload.totalPrice,
+        status: orderPayload.totalPrice === 0 ? 'Confirmed' : 'Paid',
+      },
+    ])
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Order failed:', error.message);
+    return;
+  }
+
+  navigate('/thank-you', { state: { ...orderPayload, dbRecord: data } });
+};
 
   const handleCardNumberInput = (e) => {
     const digits = e.target.value.replace(/\D/g, '').slice(0, 16);

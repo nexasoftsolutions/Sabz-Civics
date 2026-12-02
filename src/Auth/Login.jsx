@@ -9,6 +9,7 @@ import {
   Award,
   Sparkles,
 } from 'lucide-react';
+import { supabase } from '../lib/supaBaseClient';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -19,6 +20,12 @@ export default function Login() {
   // Password visibility states
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showSignupPassword, setShowSignupPassword] = useState(false);
+
+  // Sign Up
+// const { data, error } = await supabase.auth.signUp({ email, password });
+
+// Log In
+// const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
   // Form states
   const [loginData, setLoginData] = useState({
@@ -34,10 +41,10 @@ export default function Login() {
 
   const isSignup = authMode === 'signup';
 
-  const handleGoogleAuth = () => {
-    // Trigger your Google OAuth flow here, then route to area selection
-    navigate('/donate/area');
-  };
+  // const handleGoogleAuth = () => {
+  //   // Trigger your Google OAuth flow here, then route to area selection
+  //   navigate('/donate/area');
+  // };
 
   const handleLoginSubmit = (e) => {
     e.preventDefault();
@@ -45,11 +52,25 @@ export default function Login() {
     navigate('/donate/area');
   };
 
-  const handleSignupSubmit = (e) => {
-    e.preventDefault();
-    // Register user with signupData, then continue flow
-    navigate('/donate/area');
-  };
+
+const handleGoogleLogin = async () => {
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: `${window.location.origin}/dashboard`,
+    },
+  });
+
+  if (error) {
+    console.error('Google Sign-In Error:', error.message);
+  }
+};
+
+  // const handleSignupSubmit = (e) => {
+  //   e.preventDefault();
+  //   // Register user with signupData, then continue flow
+  //   navigate('/donate/area');
+  // };
 
   return (
     <div className="min-h-screen flex flex-col justify-between bg-surface text-on-surface antialiased">
@@ -197,7 +218,7 @@ export default function Login() {
               {/* Continue with Google */}
               <button
                 type="button"
-                onClick={handleGoogleAuth}
+                onClick={handleGoogleLogin}
                 className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-surface-lowest border border-outline-variant hover:bg-surface-container-low text-on-surface font-label text-sm sm:text-[15px] font-semibold inline-flex items-center justify-center gap-3 transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               >
                 <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">

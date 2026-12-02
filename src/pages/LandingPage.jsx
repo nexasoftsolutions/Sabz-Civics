@@ -1,7 +1,8 @@
 import { Trees, User, Sun, BadgeCheck, MapPin, Sprout, Award, Plus, Minus, ArrowRight, ArrowLeft } from 'lucide-react';
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { supabase  } from '../lib/supaBaseClient';
+import { useState, useEffect } from 'react';
 import Footer from '../Components/Footer';
+import { Link } from 'react-router';
 
 const TRANSLATIONS = {
   en: {
@@ -13,11 +14,10 @@ const TRANSLATIONS = {
     heroSubtitle:
       'Pledge a native sapling in your Union Council in under two minutes and receive a verified digital certificate to share on WhatsApp.',
     donateCta: 'Donate a Tree',
+    treesForAreaCta: 'Trees for My Area',
     howCta: 'How It Works',
     counterBadge: 'Live Impact Counter',
-    ucCountText: '42 Union Councils',
     treesPlantedLabel: 'Trees Planted',
-    goalText: '62% of 20k goal',
     leaderBadge: 'Leadership Message',
     leaderName: 'Tariq Mehmood',
     leaderRole: 'Campaign Convenor, Sabz Civic',
@@ -66,11 +66,10 @@ const TRANSLATIONS = {
     heroSubtitle:
       'دو منٹ سے کم وقت میں اپنی یونین کونسل میں مقامی پودا بک کریں اور واٹس ایپ پر شیئر کرنے کے لیے تصدیق شدہ ڈیجیٹل سرٹیفکیٹ حاصل کریں۔',
     donateCta: 'درخت عطیہ کریں',
+    treesForAreaCta: 'میرے علاقے کے لیے درخت',
     howCta: 'طریقہ کار',
     counterBadge: 'لائیو امپیکٹ کاؤنٹر',
-    ucCountText: '42 یونین کونسلز',
     treesPlantedLabel: 'درخت لگائے جا چکے',
-    goalText: '20 ہزار ہدف کا 62%',
     leaderBadge: 'قیادت کا پیغام',
     leaderName: 'طارق محمود',
     leaderRole: 'مہم کنوینر، سبز سِوک',
@@ -113,48 +112,55 @@ const TRANSLATIONS = {
 };
 
 export default function HomePage() {  
-
-  const navigate = useNavigate();
-  const [lang, setLang] = useState('en');
+  const [completedOrders, setCompletedOrders] = useState(0);
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
-  const [treeCount, setTreeCount] = useState(11900);
+  const [ucCount, setUcCount] = useState(0);
+  const [lang, setLang] = useState('en');
+  const [id] = useState(() => crypto.randomUUID());
 
   const t = TRANSLATIONS[lang];
   const isUrdu = lang === 'ur';
 
   useEffect(() => {
+    const previousLang = document.documentElement.lang;
+    const previousDir = document.documentElement.dir;
+
     document.documentElement.lang = lang;
     document.documentElement.dir = isUrdu ? 'rtl' : 'ltr';
+
+    return () => {
+      document.documentElement.lang = previousLang;
+      document.documentElement.dir = previousDir;
+    };
   }, [lang, isUrdu]);
 
   useEffect(() => {
-    const prefersReducedMotion =
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    async function fetchImpactStats() {
+      // Note: If you want ALL submitted orders counted, remove the .in(...) filter
+      const { count: ordersTotal, error: ordersError } = await supabase
+        .from('orders')
+        .select('*', { count: 'exact', head: true })
+        .in('status', ['Completed', 'Planted']);
 
-    if (prefersReducedMotion) {
-      setTreeCount(12450);
-      return;
+      if (ordersError) {
+        console.error('Error fetching completed orders:', ordersError.message);
+      } else {
+        setCompletedOrders(ordersTotal || 0);
+      }
+
+      const { count: totalUCs, error: ucError } = await supabase
+        .from('union_councils')
+        .select('*', { count: 'exact', head: true })
+        .eq('province', 'Punjab');
+
+      if (ucError) {
+        console.error('Error fetching union councils:', ucError.message);
+      } else {
+        setUcCount(totalUCs || 0);
+      }
     }
 
-    const target = 12450;
-    const start = 11900;
-    const duration = 700;
-    const startTime = performance.now();
-    let animationFrameId;
-
-    const step = (now) => {
-      const progress = Math.min((now - startTime) / duration, 1);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      setTreeCount(Math.round(start + (target - start) * eased));
-
-      if (progress < 1) {
-        animationFrameId = requestAnimationFrame(step);
-      }
-    };
-
-    animationFrameId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(animationFrameId);
+    fetchImpactStats();
   }, []);
 
   const toggleFaq = (index) => {
@@ -168,13 +174,11 @@ export default function HomePage() {
         isUrdu ? 'font-urdu' : ''
       }`}
     >
-      {/* Responsive Sticky Top Navigation Bar */}
       <header className="sticky top-0 z-30 bg-surface-lowest/95 backdrop-blur-sm border-b border-outline-variant">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 md:h-20 flex items-center justify-between gap-4">
-          {/* Brand Logo */}
           <Link
             to="/"
-            className="flex items-center gap-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded-md shrink-0"
+            className="flex items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-primary rounded-md shrink-0"
           >
             <span className="w-9 h-9 md:w-10 md:h-10 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
               <Trees className="w-5 h-5 md:w-6 md:h-6" aria-hidden="true" />
@@ -184,16 +188,15 @@ export default function HomePage() {
             </span>
           </Link>
 
-          {/* Desktop Center Quick Links */}
           <nav
             aria-label="Primary navigation"
             className="hidden md:flex items-center gap-8"
           >
             <Link
-              to={`/donate-tree`}
+              to={`/donate-tree/${id}`}
               className="font-label text-sm font-medium text-on-surface-variant hover:text-primary transition-colors"
             > 
-              Trees for My Area 
+              {t.treesForAreaCta}
             </Link>
             <a
               href="#how-it-works"
@@ -209,7 +212,6 @@ export default function HomePage() {
             </a>
           </nav>
 
-          {/* Right Controls: EN | اردو Toggle, My Trees & Desktop CTA */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <div
               role="group"
@@ -243,16 +245,16 @@ export default function HomePage() {
             </div>
 
             <Link
-              to={`/auth/login`}
-              className="inline-flex items-center gap-1.5 px-3 sm:px-4 min-h-[40px] rounded-full bg-primary-container text-on-primary-container hover:bg-outline-variant font-label text-xs sm:text-sm font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              to={`/auth/login/${id}`}
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 min-h-10 rounded-full bg-primary-container text-on-primary-container hover:bg-outline-variant font-label text-xs sm:text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary"
             >
               <User className="w-4 h-4" aria-hidden="true" />
               <span>{t.myTreesLink}</span>
             </Link>
 
             <Link
-              to={`/auth/login`}
-              className="hidden lg:inline-flex items-center gap-2 px-5 min-h-[42px] rounded-full bg-primary text-on-primary hover:bg-primary-hover font-label text-sm font-semibold transition-colors duration-150 shadow-sm"
+              to={`/auth/login/${id}`}
+              className="hidden lg:inline-flex items-center gap-2 px-5 min-h-10.5 rounded-full bg-primary text-on-primary hover:bg-primary-hover font-label text-sm font-semibold transition-colors duration-150 shadow-sm"
             >
               <Trees className="w-4 h-4" aria-hidden="true" />
               <span>{t.donateCta}</span>
@@ -279,7 +281,7 @@ export default function HomePage() {
               </div>
 
               <div className="flex flex-col gap-3">
-                <h1 className="font-display text-3xl sm:text-4xl xl:text-[44px] xl:leading-[52px] font-extrabold tracking-tight text-primary text-balance">
+                <h1 className="font-display text-3xl sm:text-4xl xl:text-[44px] xl:leading-13 font-extrabold tracking-tight text-primary text-balance">
                   {t.heroTitle}
                 </h1>
                 <p className="font-body text-sm sm:text-base lg:text-lg text-on-surface-variant text-pretty max-w-prose">
@@ -289,8 +291,8 @@ export default function HomePage() {
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
                 <Link
-                  to={`/auth/login`}
-                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 min-h-[48px] px-7 py-3 rounded-xl bg-primary text-on-primary font-label text-base font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.05)]"
+                  to={`/auth/login/${id}`}
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 min-h-12 px-7 py-3 rounded-xl bg-primary text-on-primary font-label text-base font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.05)]"
                 >
                   <Trees className="w-5 h-5" aria-hidden="true" />
                   <span>{t.donateCta}</span>
@@ -303,14 +305,13 @@ export default function HomePage() {
 
                 <a
                   href="#how-it-works"
-                  className="inline-flex items-center justify-center min-h-[48px] px-6 py-3 rounded-xl border border-outline-variant bg-surface-lowest hover:bg-surface-container-low text-primary font-label text-sm sm:text-base font-semibold transition-colors"
+                  className="inline-flex items-center justify-center min-h-12 px-6 py-3 rounded-xl border border-outline-variant bg-surface-lowest hover:bg-surface-container-low text-primary font-label text-sm sm:text-base font-semibold transition-colors"
                 >
                   {t.howCta}
                 </a>
               </div>
             </div>
 
-            {/* Live Impact Counter Card */}
             <article className="w-full bg-primary-container text-on-primary-container rounded-2xl p-6 sm:p-7 flex flex-col gap-4">
               <header className="flex items-center justify-between gap-2">
                 <span
@@ -321,40 +322,26 @@ export default function HomePage() {
                   <span>{t.counterBadge}</span>
                 </span>
                 <span className="font-label text-xs sm:text-sm font-semibold text-on-primary-container tabular-nums">
-                  {t.ucCountText}
+                  {ucCount} Union Councils
                 </span>
               </header>
 
               <div className="flex items-baseline justify-between gap-4">
                 <div className="flex flex-col gap-1">
                   <p className="font-display text-3xl sm:text-4xl font-extrabold tabular-nums text-primary leading-none">
-                    {treeCount.toLocaleString('en-US')}+
+                    {completedOrders.toLocaleString()}+
                   </p>
                   <p className="font-title text-sm sm:text-base font-semibold text-on-primary-container">
                     {t.treesPlantedLabel}
                   </p>
                 </div>
-                <span className="font-label text-xs sm:text-sm font-semibold text-on-primary-container tabular-nums">
-                  {t.goalText}
-                </span>
               </div>
 
-              <div
-                className="w-full h-2.5 rounded-full bg-surface-lowest overflow-hidden"
-                role="progressbar"
-                aria-valuenow={62}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="62% of 20,000 trees goal"
-              >
-                <div className="h-full w-[62%] rounded-full bg-primary transition-all duration-500" />
-              </div>
             </article>
           </div>
 
-          {/* Right Column: Hero Visual Banner */}
           <div className="lg:col-span-6 order-1 lg:order-2">
-            <div className="relative h-56 sm:h-72 lg:h-full min-h-[240px] w-full rounded-2xl overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.05)] bg-primary-container">
+            <div className="relative h-56 sm:h-72 lg:h-full min-h-60 w-full rounded-2xl overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.05)] bg-primary-container">
               <img
                 src="https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=1200&q=80"
                 alt="Lush green tree foliage in morning sunlight"

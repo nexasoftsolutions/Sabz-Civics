@@ -1,80 +1,75 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
-import {
-  Trees,
-  Eye,
-  EyeOff,
-  ArrowLeft,
-  ShieldCheck,
-  Award,
-  Sparkles,
-} from 'lucide-react';
-import { supabase } from '../lib/supaBaseClient';
+import { Trees, Eye, EyeOff, ArrowLeft, ShieldCheck, Award, Sparkles, } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { Link, useNavigate } from "react-router";
+import { supabase } from "../lib/supaBaseClient";
+import { useForm } from "react-hook-form";
+import { useState } from "react";
 
 export default function Login() {
+
   const navigate = useNavigate();
 
-  // Auth mode: 'login' | 'signup'
-  const [authMode, setAuthMode] = useState('login');
-
-  // Password visibility states
+  const [id] = useState(() => crypto.randomUUID())
   const [showLoginPassword, setShowLoginPassword] = useState(false);
-  const [showSignupPassword, setShowSignupPassword] = useState(false);
+  const [authError, setAuthError] = useState("");
 
-  // Sign Up
-// const { data, error } = await supabase.auth.signUp({ email, password });
-
-// Log In
-// const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-
-  // Form states
-  const [loginData, setLoginData] = useState({
-    email: '',
-    password: '',
-  });
-
-  const [signupData, setSignupData] = useState({
-    name: '',
-    email: '',
-    password: '',
-  });
-
-  const isSignup = authMode === 'signup';
-
-  // const handleGoogleAuth = () => {
-  //   // Trigger your Google OAuth flow here, then route to area selection
-  //   navigate('/donate/area');
-  // };
-
-  const handleLoginSubmit = (e) => {
-    e.preventDefault();
-    // Authenticate user with loginData, then continue flow
-    navigate('/donate/area');
-  };
-
-
-const handleGoogleLogin = async () => {
-  const { error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: {
-      redirectTo: `${window.location.origin}/dashboard`,
+  const {
+    register,
+    handleSubmit,
+    watch,
+    formState: { errors },
+  } = useForm({
+    mode: "onChange",
+    delayError: 500,
+    defaultValues: {
+      email: "",
+      password: "",
     },
   });
 
-  if (error) {
-    console.error('Google Sign-In Error:', error.message);
-  }
-};
+  const loginEmail = watch("email");
+  const loginPassword = watch("password");
 
-  // const handleSignupSubmit = (e) => {
-  //   e.preventDefault();
-  //   // Register user with signupData, then continue flow
-  //   navigate('/donate/area');
-  // };
+  const loginMutation = useMutation({
+    mutationFn: async ({ email, password }) => {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      return data;
+    },
+    onSuccess: () => navigate("/dashboard"),
+    onError: (error) => setAuthError(error.message),
+  });
+
+  const isLoginDisabled =
+    !loginEmail?.trim() || !loginPassword || loginMutation.isPending;
+
+  const handleLoginSubmit = (credentials) => {
+    setAuthError("");
+    loginMutation.mutate(credentials);
+  };
+
+  const handleGoogleLogin = async () => {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${window.location.origin}/dashboard`,
+      },
+    });
+
+    if (error) {
+      setAuthError(error.message);
+    }
+  };
 
   return (
     <div className="min-h-screen flex flex-col justify-between bg-surface text-on-surface antialiased">
-      {/* Compact Top Bar for Mobile/Tablet */}
       <header className="lg:hidden sticky top-0 z-20 bg-surface-lowest/95 backdrop-blur-sm border-b border-outline-variant">
         <div className="max-w-md mx-auto px-4 h-14 flex items-center justify-between">
           <Link
@@ -93,17 +88,13 @@ const handleGoogleLogin = async () => {
               Sabz Civic
             </span>
           </Link>
-
           <div className="w-12" aria-hidden="true" />
         </div>
       </header>
 
-      {/* Main Centered Responsive Container */}
       <main className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
         <div className="w-full max-w-md lg:max-w-5xl grid grid-cols-1 lg:grid-cols-12 bg-surface-lowest rounded-2xl shadow-[0_4px_24px_rgba(0,0,0,0.06)] overflow-hidden border border-outline-variant/60">
-          {/* LEFT PANEL: Desktop/Laptop Brand & Trust Showcase */}
           <aside className="hidden lg:flex lg:col-span-5 bg-primary text-on-primary p-10 flex-col justify-between relative overflow-hidden">
-            {/* Subtle decorative circle */}
             <div
               className="absolute -bottom-20 -right-20 w-72 h-72 rounded-full bg-primary-hover/60 pointer-events-none"
               aria-hidden="true"
@@ -112,7 +103,7 @@ const handleGoogleLogin = async () => {
             <div className="relative z-10 flex flex-col gap-8">
               <Link
                 to="/"
-                className="inline-flex items-center gap-2.5 self-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-on-primary rounded-md"
+                className="inline-flex items-center gap-2.5 self-start focus-visible:outline-2 focus-visible:outline-on-primary rounded-md"
               >
                 <span className="w-10 h-10 rounded-lg bg-on-primary text-primary flex items-center justify-center shrink-0">
                   <Trees className="w-5 h-5" aria-hidden="true" />
@@ -136,7 +127,10 @@ const handleGoogleLogin = async () => {
               <ul className="flex flex-col gap-4 pt-2">
                 <li className="flex items-start gap-3">
                   <span className="w-8 h-8 rounded-lg bg-primary-hover flex items-center justify-center shrink-0 mt-0.5">
-                    <Sparkles className="w-4 h-4 text-secondary" aria-hidden="true" />
+                    <Sparkles
+                      className="w-4 h-4 text-secondary"
+                      aria-hidden="true"
+                    />
                   </span>
                   <div>
                     <p className="font-label text-sm font-semibold">
@@ -150,7 +144,10 @@ const handleGoogleLogin = async () => {
 
                 <li className="flex items-start gap-3">
                   <span className="w-8 h-8 rounded-lg bg-primary-hover flex items-center justify-center shrink-0 mt-0.5">
-                    <Award className="w-4 h-4 text-secondary" aria-hidden="true" />
+                    <Award
+                      className="w-4 h-4 text-secondary"
+                      aria-hidden="true"
+                    />
                   </span>
                   <div>
                     <p className="font-label text-sm font-semibold">
@@ -164,7 +161,10 @@ const handleGoogleLogin = async () => {
 
                 <li className="flex items-start gap-3">
                   <span className="w-8 h-8 rounded-lg bg-primary-hover flex items-center justify-center shrink-0 mt-0.5">
-                    <ShieldCheck className="w-4 h-4 text-secondary" aria-hidden="true" />
+                    <ShieldCheck
+                      className="w-4 h-4 text-secondary"
+                      aria-hidden="true"
+                    />
                   </span>
                   <div>
                     <p className="font-label text-sm font-semibold">
@@ -189,10 +189,8 @@ const handleGoogleLogin = async () => {
             </div>
           </aside>
 
-          {/* RIGHT PANEL: Auth Form Card (Full width on Mobile/Tablet, 7 cols on Desktop) */}
           <section className="lg:col-span-7 p-6 sm:p-10 lg:p-12 flex flex-col justify-center">
             <div className="w-full max-w-md mx-auto flex flex-col gap-6">
-              {/* Header */}
               <header className="flex flex-col items-center lg:items-start text-center lg:text-start gap-3">
                 <div className="hidden lg:hidden items-center gap-2">
                   <span className="w-10 h-10 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
@@ -205,23 +203,24 @@ const handleGoogleLogin = async () => {
 
                 <div className="flex flex-col gap-1">
                   <h1 className="font-headline text-2xl sm:text-[26px] font-bold text-on-surface">
-                    {isSignup ? 'Create your account' : 'Welcome back'}
+                    Welcome back
                   </h1>
                   <p className="font-body text-sm text-on-surface-variant">
-                    {isSignup
-                      ? 'Register once to pledge trees & access your certificates anytime.'
-                      : 'Sign in to track your planted trees & certificates.'}
+                    Sign in to track your planted trees & certificates.
                   </p>
                 </div>
               </header>
 
-              {/* Continue with Google */}
               <button
                 type="button"
                 onClick={handleGoogleLogin}
-                className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-surface-lowest border border-outline-variant hover:bg-surface-container-low text-on-surface font-label text-sm sm:text-[15px] font-semibold inline-flex items-center justify-center gap-3 transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                className="w-full min-h-12 px-4 py-3 rounded-xl bg-surface-lowest border border-outline-variant hover:bg-surface-container-low text-on-surface font-label text-sm sm:text-[15px] font-semibold inline-flex items-center justify-center gap-3 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
               >
-                <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <svg
+                  className="w-5 h-5 shrink-0"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
                   <path
                     fill="#4285F4"
                     d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
@@ -242,7 +241,6 @@ const handleGoogleLogin = async () => {
                 <span>Continue with Google</span>
               </button>
 
-              {/* Divider */}
               <div className="flex items-center gap-3" aria-hidden="true">
                 <div className="flex-1 h-px bg-outline-variant" />
                 <span className="font-label text-xs font-medium text-on-surface-variant">
@@ -251,201 +249,129 @@ const handleGoogleLogin = async () => {
                 <div className="flex-1 h-px bg-outline-variant" />
               </div>
 
-              {/* Conditional Auth Forms */}
-              {!isSignup ? (
-                /* LOG IN FORM */
-                <form onSubmit={handleLoginSubmit} className="flex flex-col gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="login-email"
-                      className="font-label text-xs font-semibold text-on-surface"
-                    >
-                      Email address
-                    </label>
-                    <input
-                      id="login-email"
-                      type="email"
-                      autoComplete="email"
-                      required
-                      value={loginData.email}
-                      onChange={(e) =>
-                        setLoginData({ ...loginData, email: e.target.value })
-                      }
-                      placeholder="ayesha.khan@example.com"
-                      className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
-                  </div>
-
-                  <div className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <label
-                        htmlFor="login-password"
-                        className="font-label text-xs font-semibold text-on-surface"
-                      >
-                        Password
-                      </label>
-                      <Link
-                        to={`/auth/forgot-password`}
-                        className="font-label text-xs font-semibold text-primary hover:text-primary-hover transition-colors"
-                      >
-                        Forgot password?
-                      </Link>
-                    </div>
-
-                    <div className="relative">
-                      <input
-                        id="login-password"
-                        type={showLoginPassword ? 'text' : 'password'}
-                        autoComplete="current-password"
-                        required
-                        value={loginData.password}
-                        onChange={(e) =>
-                          setLoginData({ ...loginData, password: e.target.value })
-                        }
-                        placeholder="Enter your password"
-                        className="w-full min-h-[48px] pl-4 pr-12 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowLoginPassword((prev) => !prev)}
-                        aria-label={
-                          showLoginPassword ? 'Hide password' : 'Show password'
-                        }
-                        className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary transition-colors"
-                      >
-                        {showLoginPassword ? (
-                          <EyeOff className="w-5 h-5" aria-hidden="true" />
-                        ) : (
-                          <Eye className="w-5 h-5" aria-hidden="true" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="mt-1 w-full inline-flex items-center justify-center min-h-[48px] px-6 py-3 rounded-xl bg-primary text-on-primary font-label text-[15px] font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.05)]"
+              <form
+                onSubmit={handleSubmit(handleLoginSubmit)}
+                noValidate
+                className="flex flex-col gap-4"
+              >
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="login-email"
+                    className="font-label text-xs font-semibold text-on-surface"
                   >
-                    Log In
-                  </button>
-                </form>
-              ) : (
-                /* QUICK 1-TIME REGISTRATION FORM */
-                <form onSubmit={handleSignupSubmit} className="flex flex-col gap-4">
-                  <div className="flex flex-col gap-1.5">
+                    Email address
+                  </label>
+                  <input
+                    id="login-email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    aria-invalid={Boolean(errors.email)}
+                    aria-describedby={
+                      errors.email ? "login-email-error" : undefined
+                    }
+                    {...register("email", {
+                      required: "Enter your email address.",
+                      pattern: {
+                        value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+                        message: "Enter a valid email address.",
+                      },
+                    })}
+                    placeholder="ayesha.khan@example.com"
+                    className="w-full min-h-12 px-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                  />
+                  {errors.email && (
+                    <p
+                      id="login-email-error"
+                      className="font-body text-xs text-red-600"
+                    >
+                      {errors.email.message}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
                     <label
-                      htmlFor="signup-name"
+                      htmlFor="login-password"
                       className="font-label text-xs font-semibold text-on-surface"
                     >
-                      Full name
+                      Password
                     </label>
-                    <input
-                      id="signup-name"
-                      type="text"
-                      autoComplete="name"
-                      required
-                      value={signupData.name}
-                      onChange={(e) =>
-                        setSignupData({ ...signupData, name: e.target.value })
-                      }
-                      placeholder="Ayesha Khan"
-                      className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
+                    <Link
+                      to={`/auth/forgot-password/${id}`}
+                      className="font-label text-xs font-semibold text-primary hover:text-primary-hover transition-colors"
+                    >
+                      Forgot password?
+                    </Link>
                   </div>
 
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="signup-email"
-                      className="font-label text-xs font-semibold text-on-surface"
-                    >
-                      Email address
-                    </label>
+                  <div className="relative">
                     <input
-                      id="signup-email"
-                      type="email"
-                      autoComplete="email"
+                      id="login-password"
+                      type={showLoginPassword ? "text" : "password"}
+                      autoComplete="current-password"
                       required
-                      value={signupData.email}
-                      onChange={(e) =>
-                        setSignupData({ ...signupData, email: e.target.value })
+                      aria-invalid={Boolean(errors.password)}
+                      aria-describedby={
+                        errors.password ? "login-password-error" : undefined
                       }
-                      placeholder="ayesha.khan@example.com"
-                      className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                      {...register("password", {
+                        required: "Enter your password.",
+                      })}
+                      placeholder="Enter your password"
+                      className="w-full min-h-12 pl-4 pr-12 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
                     />
-                  </div>
-
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="signup-password"
-                      className="font-label text-xs font-semibold text-on-surface"
-                    >
-                      Create password
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="signup-password"
-                        type={showSignupPassword ? 'text' : 'password'}
-                        autoComplete="new-password"
-                        minLength={8}
-                        required
-                        value={signupData.password}
-                        onChange={(e) =>
-                          setSignupData({
-                            ...signupData,
-                            password: e.target.value,
-                          })
-                        }
-                        placeholder="At least 8 characters"
-                        className="w-full min-h-[48px] pl-4 pr-12 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowSignupPassword((prev) => !prev)}
-                        aria-label={
-                          showSignupPassword ? 'Hide password' : 'Show password'
-                        }
-                        className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary transition-colors"
+                    {errors.password && (
+                      <p
+                        id="login-password-error"
+                        className="mt-1 font-body text-xs text-red-600"
                       >
-                        {showSignupPassword ? (
-                          <EyeOff className="w-5 h-5" aria-hidden="true" />
-                        ) : (
-                          <Eye className="w-5 h-5" aria-hidden="true" />
-                        )}
-                      </button>
-                    </div>
+                        {errors.password.message}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowLoginPassword((prev) => !prev)}
+                      aria-label={
+                        showLoginPassword ? "Hide password" : "Show password"
+                      }
+                      className="absolute right-2 top-1/2 hover:cursor-pointer -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary transition-colors"
+                    >
+                      {showLoginPassword ? (
+                        <EyeOff className="w-5 h-5" aria-hidden="true" />
+                      ) : (
+                        <Eye className="w-5 h-5" aria-hidden="true" />
+                      )}
+                    </button>
                   </div>
+                </div>
 
-                  <button
-                    type="submit"
-                    className="mt-1 w-full inline-flex items-center justify-center min-h-[48px] px-6 py-3 rounded-xl bg-primary text-on-primary font-label text-[15px] font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.05)]"
-                  >
-                    Register &amp; Continue
-                  </button>
-                </form>
-              )}
-
-              <footer className="pt-4 border-t border-outline-variant text-center">
-                {!isSignup ? (
-                  <p className="font-body text-sm text-on-surface-variant">
-                    New to Sabz Civic?
-                    <Link
-                      to={`/auth/signup`}
-                      className="font-label text-xs sm:text-sm font-semibold text-primary hover:text-primary-hover underline underline-offset-2 ml-1.5"
-                    >
-                      Sign Up
-                    </Link>
-                  </p>
-                ) : (
-                  <p className="font-body text-sm text-on-surface-variant">
-                    Already registered?
-                    <Link
-                      to={`/auth/login`}
-                      className="font-label text-xs sm:text-sm font-semibold text-primary hover:text-primary-hover underline underline-offset-2 ml-1.5"
-                    >
-                      Log In instead
-                    </Link>
+                {authError && (
+                  <p role="alert" className="font-body text-sm text-red-600">
+                    {authError}
                   </p>
                 )}
+
+                <button
+                  type="submit"
+                  disabled={isLoginDisabled}
+                  className="mt-1 w-full inline-flex items-center justify-center min-h-12 px-6 py-3 rounded-xl bg-primary text-on-primary font-label text-[15px] font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.05)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {loginMutation.isPending ? "Signing in..." : "Log In"}
+                </button>
+              </form>
+
+              <footer className="pt-4 border-t border-outline-variant text-center">
+                <p className="font-body text-sm text-on-surface-variant">
+                  New to Sabz Civic?
+                  <Link
+                    to={`/auth/signup/${id}`}
+                    className="font-label text-xs sm:text-sm font-semibold text-primary hover:text-primary-hover underline underline-offset-2 ml-1.5"
+                  >
+                    Sign Up
+                  </Link>
+                </p>
               </footer>
             </div>
           </section>

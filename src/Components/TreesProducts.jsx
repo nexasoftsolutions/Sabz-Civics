@@ -1,4 +1,4 @@
-import { Trees, LogOut, ShoppingBag, ShoppingCart, Plus, Minus, ArrowRight, } from 'lucide-react';
+import { Trees, User, LogOut, ShoppingBag, ShoppingCart, Plus, Minus, ArrowRight, } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { supabase } from '../lib/supaBaseClient';
@@ -67,12 +67,31 @@ const CATEGORIES = [
   { id: 'flowering', label: 'Flowering' },
 ];
 
+
 export default function TreesProducts() {
   
   const navigate = useNavigate();
   const [trees, setTrees] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('all');
+  const [user, setUser] = useState(null);
+  const [cart, setCart] = useState({});
+  const [id] = useState(() => crypto.randomUUID())
+  const GUEST_LOGIN_PATH = `/auth/login/${id}`;
+
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        const nextUser = session?.user ?? null;
+        setUser(nextUser);
+
+        if (!nextUser) {
+          setCart({});
+        }
+      }
+    );
+
+    return () => subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     async function fetchTrees() {
@@ -84,19 +103,10 @@ export default function TreesProducts() {
         console.log('Successfully fetched trees:', data);
         setTrees(data || []);
       }
-      setLoading(false);
     }
     fetchTrees();
   }, []);
 
-
-  const [cart, setCart] = useState({
-    neem: 1,
-    mango: 0,
-    shisham: 0,
-    amaltas: 0,
-    guava: 0,
-  });
 
   const updateCart = (id, delta) => {
     setCart((prev) => ({
@@ -108,7 +118,7 @@ export default function TreesProducts() {
   const filteredTrees = useMemo(() => {
     if (selectedCategory === 'all') return trees;
     return trees.filter((tree) => tree.category === selectedCategory);
-  }, [selectedCategory]);
+  }, [selectedCategory, trees]);
 
   const { totalQty, totalPrice } = useMemo(() => {
     return trees.reduce(
@@ -120,7 +130,7 @@ export default function TreesProducts() {
       },
       { totalQty: 0, totalPrice: 0 }
     );
-  }, [cart]);
+  }, [cart, trees]);
 
   const handleCheckout = () => {
     navigate('/donate/area', {
@@ -130,6 +140,14 @@ export default function TreesProducts() {
         totalPrice,
       },
     });
+  };
+
+  const handleLogout = async () => {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      console.error('Error logging out:', error.message);
+    }
   };
 
   return (
@@ -150,57 +168,102 @@ export default function TreesProducts() {
             </span>
           </Link>
 
-          {/* Desktop Center Navigation */}
-          <nav
-            aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-8"
-          >
-            <Link
-              to="/"
-              className="font-label text-sm font-medium text-on-surface-variant hover:text-primary transition-colors"
-            >
-              Homepage
-            </Link>
-            <Link
-              to={`/donate-tree`}
-              aria-current="page"
-              className="font-label text-sm font-semibold text-primary"
-            >
-              Tree Products
-            </Link>
-            <Link
-              to={`/my-trees`}
-              className="font-label text-sm font-medium text-on-surface-variant hover:text-primary transition-colors"
-            >
-              My Planted Trees
-            </Link>
-          </nav>
+          {user ? (
+            <>
+              <nav
+                aria-label="Primary navigation"
+                className="hidden lg:flex items-center gap-8"
+              >
+                <Link
+                  to="/"
+                  className="font-label text-sm font-medium text-on-surface-variant hover:text-primary transition-colors"
+                >
+                  Homepage
+                </Link>
+                <Link
+                  to="/donate-tree"
+                  aria-current="page"
+                  className="font-label text-sm font-semibold text-primary"
+                >
+                  Tree Products
+                </Link>
+                <Link
+                  to="/dashboard"
+                  className="font-label text-sm font-medium text-on-surface-variant hover:text-primary transition-colors"
+                >
+                  My Planted Trees
+                </Link>
+              </nav>
 
-          {/* Right Controls: Log Out & Cart Pill */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <Link
-              to={`/`}
-              className="inline-flex items-center gap-1.5 px-3 sm:px-4 min-h-10 rounded-full bg-surface-container-low text-on-surface-container hover:bg-primary-container font-label text-xs sm:text-sm font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              <LogOut className="w-4 h-4" aria-hidden="true" />
-              <span>Log Out</span>
-            </Link>
+              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1.5 px-3 sm:px-4 min-h-10 rounded-full bg-surface-container-low text-on-surface-container hover:bg-primary-container font-label text-xs sm:text-sm font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  <LogOut className="w-4 h-4" aria-hidden="true" />
+                  <span>Log Out</span>
+                </button>
 
-            <Link
-              to={`/add-to-cart`}
-              type="button"
-              onClick={handleCheckout}
-              disabled={totalQty === 0}
-              aria-label={`View cart with ${totalQty} trees`}
-              className="relative inline-flex items-center gap-1.5 px-3.5 sm:px-4 min-h-10 rounded-full bg-primary-container text-on-primary-container hover:bg-outline-variant disabled:opacity-50 font-label text-xs sm:text-sm font-semibold transition-colors duration-150"
-            >
-              <ShoppingBag className="w-4 h-4" aria-hidden="true" />
-              <span>Cart</span>
-              <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-primary text-on-primary font-label text-xs font-bold tabular-nums">
-                {totalQty}
-              </span>
-            </Link>
-          </div>
+                <Link
+                  to="/add-to-cart"
+                  onClick={handleCheckout}
+                  aria-label={`View cart with ${totalQty} trees`}
+                  className="relative inline-flex items-center gap-1.5 px-3.5 sm:px-4 min-h-10 rounded-full bg-primary-container text-on-primary-container hover:bg-outline-variant font-label text-xs sm:text-sm font-semibold transition-colors duration-150"
+                >
+                  <ShoppingBag className="w-4 h-4" aria-hidden="true" />
+                  <span>Cart</span>
+                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-primary text-on-primary font-label text-xs font-bold tabular-nums">
+                    {totalQty}
+                  </span>
+                </Link>
+              </div>
+            </>
+          ) : (
+            <>
+              <nav
+                aria-label="Primary navigation"
+                className="hidden lg:flex items-center gap-6 lg:gap-8"
+              >
+                <Link
+                  to="/donate-tree"
+                  aria-current="page"
+                  className="font-label text-sm font-semibold text-primary"
+                >
+                  Trees for My Area
+                </Link>
+                <Link
+                  to="/#how-it-works"
+                  className="font-label text-sm font-medium text-on-surface-variant hover:text-primary transition-colors"
+                >
+                  How It Works
+                </Link>
+                <Link
+                  to="/#faq"
+                  className="font-label text-sm font-medium text-on-surface-variant hover:text-primary transition-colors"
+                >
+                  Frequently Asked Questions
+                </Link>
+              </nav>
+
+              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                <Link
+                  to={GUEST_LOGIN_PATH}
+                  className="inline-flex items-center gap-1.5 px-3 sm:px-4 min-h-10 rounded-full bg-primary-container text-on-primary-container hover:bg-outline-variant font-label text-xs sm:text-sm font-semibold transition-colors duration-150"
+                >
+                  <User className="w-4 h-4" aria-hidden="true" />
+                  <span>My Trees</span>
+                </Link>
+                <Link
+                  to={GUEST_LOGIN_PATH}
+                  className="hidden lg:inline-flex items-center gap-2 px-4 sm:px-5 min-h-10 rounded-full bg-primary text-on-primary hover:bg-primary-hover font-label text-xs sm:text-sm font-semibold transition-colors duration-150 shadow-sm"
+                >
+                  <Trees className="w-4 h-4" aria-hidden="true" />
+                  <span>Donate a Tree</span>
+                </Link>
+              </div>
+            </>
+          )}
         </div>
       </header>
 
@@ -294,7 +357,14 @@ export default function TreesProducts() {
 
                 {/* Add to Cart / Quantity Stepper Controls */}
                 <div className="p-5 sm:p-6 pt-3">
-                  {qty === 0 ? (
+                  {!user ? (
+                    <Link
+                      to={GUEST_LOGIN_PATH}
+                      className="w-full inline-flex items-center justify-center min-h-[44px] px-4 py-2.5 rounded-xl border border-outline-variant bg-surface-container-low text-primary font-label text-sm sm:text-[15px] font-semibold transition-colors duration-150 hover:bg-primary-container"
+                    >
+                      Log in to add trees
+                    </Link>
+                  ) : qty === 0 ? (
                     <button
                       type="button"
                       onClick={() => updateCart(tree.id, 1)}
@@ -336,6 +406,7 @@ export default function TreesProducts() {
       </main>
 
       {/* Sticky Responsive Bottom Cart Summary Bar */}
+      {user && (
       <footer className="sticky bottom-0 z-30 bg-surface-lowest/95 backdrop-blur-sm border-t border-outline-variant shadow-[0_-4px_20px_rgba(0,0,0,0.04)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex items-center justify-between gap-4">
           <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-4">
@@ -360,6 +431,7 @@ export default function TreesProducts() {
           </Link>
         </div>
       </footer>
+      )}
       <Footer/>
     </div>
   );

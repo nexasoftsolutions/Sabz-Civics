@@ -14,6 +14,7 @@ const TRANSLATIONS = {
     heroSubtitle:
       'Pledge a native sapling in your Union Council in under two minutes and receive a verified digital certificate to share on WhatsApp.',
     donateCta: 'Donate a Tree',
+    volunteerCta: 'Volunteer',
     treesForAreaCta: 'Trees for My Area',
     howCta: 'How It Works',
     counterBadge: 'Live Impact Counter',
@@ -72,6 +73,7 @@ const TRANSLATIONS = {
     treesPlantedLabel: 'درخت لگائے جا چکے',
     leaderBadge: 'قیادت کا پیغام',
     leaderName: 'طارق محمود',
+    volunteerCta: 'وولونٹیر',
     leaderRole: 'مہم کنوینر، سبز سِوک',
     leaderQuote:
       '”اس پلیٹ فارم پر بک کیا گیا ہر پودا ہماری مقامی یونین کونسل ٹیمیں لگاتی ہیں۔ آج ہی اپنے پڑوسیوں کے ساتھ شامل ہوں اور گلیوں میں سایہ اور صاف ہوا واپس لائیں۔“',
@@ -210,6 +212,12 @@ export default function HomePage() {
             >
               {t.faqHeading}
             </a>
+            <Link
+              to="/volunteer"
+              className="font-label text-sm font-medium text-on-surface-variant hover:text-primary transition-colors"
+            >
+              {t.volunteerCta}
+            </Link>
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">

@@ -1,20 +1,24 @@
-import { useEffect } from "react"
-import { toast } from "react-toastify"
 import SelectDetailsPage from "./Components/SelectDetailsPage"
 import SelectAreaPage from "./Components/SelectAreaPage"
+import { useAuthSession } from "./hooks/useAuthSession"
 import TreesProducts from "./Components/TreesProducts"
+import VolunteerPage from "./Components/VolunteerPage"
 import ThankYouPage from "./Components/ThankyouPage"
 import ForgotPassword from "./Auth/ForgotPassword"
 import PaymentPage from "./Components/PaymentPage"
+import { supabase } from "./lib/supaBaseClient"
 import Dashboard from "./Components/Dashboard"
 import LandingPage from "./pages/LandingPage"
 import CartPage from "./Components/CartPage"
 import { Route, Routes } from "react-router"
+import { toast } from "react-toastify"
 import SignUp from "./Auth/Signup"
+import { useEffect } from "react"
 import Login from "./Auth/Login"
-import { supabase } from "./lib/supaBaseClient"
 
 const App = () => {
+
+  useAuthSession()
   
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
@@ -30,12 +34,13 @@ const App = () => {
     <>
       <Routes>
         <Route index path="/" element={<LandingPage/>} />
+        <Route path="/volunteer" element={<VolunteerPage/>} />
 
         <Route path="/auth/login/:id" element={<Login/>} />
         <Route path="/auth/signup/:id" element={<SignUp/>} />
         <Route path="/auth/forgot-password/:id" element={<ForgotPassword/>} />
 
-        <Route path="/dashboard" element={<Dashboard/>} /> //:id
+        <Route path="/dashboard" element={<Dashboard/>} />
         <Route path="/donate-tree/:id" element={<TreesProducts/>} />
         <Route path="/add-to-cart" element={<CartPage/>} />
         <Route path="/select-area" element={<SelectAreaPage/>} />

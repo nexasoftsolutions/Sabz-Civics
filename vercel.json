@@ -1,13 +1,5 @@
 {
   "rewrites": [
-    { "source": "/dashboard/:id", "destination": "/" },
-    { "source": "/donate-tree/:id", "destination": "/" },
-    { "source": "/add-to-cart/:id", "destination": "/" },
-    { "source": "/select-area/:id", "destination": "/" },
-    { "source": "/select-details/:id", "destination": "/" },
-    { "source": "/process-payment/:id", "destination": "/" },
-    { "source": "/thankyou/:id", "destination": "/" },
-    { "source": "/auth/:path*", "destination": "/" },
-    { "source": "/volunteer", "destination": "/" }
+    { "source": "/(.*)", "destination": "/" }
   ]
 }

@@ -102,6 +102,26 @@ export default async function handler(req, res) {
       return res.status(502).json({ error: 'SafePay could not start this payment.' });
     }
 
+    const authResponse = await fetch(
+      'https://sandbox.api.getsafepay.com/client/passport/v1/token',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-SFPY-MERCHANT-SECRET': safepaySecret,
+        },
+      },
+    );
+    const authResult = await authResponse.json();
+    const tbt = authResult?.data;
+    if (!authResponse.ok || typeof tbt !== 'string' || !tbt) {
+      console.error(
+        'SafePay authentication token creation failed with HTTP status:',
+        authResponse.status,
+      );
+      return res.status(502).json({ error: 'SafePay could not authorize this checkout.' });
+    }
+
     const appBaseUrl =
       process.env.APP_BASE_URL ||
       (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '');
@@ -123,6 +143,7 @@ export default async function handler(req, res) {
     checkoutUrl.searchParams.set('beacon', trackerToken);
     checkoutUrl.searchParams.set('source', 'custom');
     checkoutUrl.searchParams.set('environment', 'sandbox');
+    checkoutUrl.searchParams.set('tbt', tbt);
     checkoutUrl.searchParams.set('order_id', orderId);
     checkoutUrl.searchParams.set('redirect_url', successUrl.toString());
     checkoutUrl.searchParams.set('cancel_url', cancelUrl.toString());

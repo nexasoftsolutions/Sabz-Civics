@@ -28,7 +28,12 @@ export async function createOrder(orderPayload) {
       union_council: orderPayload.unionCouncil,
       trees: orderPayload.selectedTrees,
       total_price: orderPayload.totalPrice,
-      status: orderPayload.totalPrice === 0 ? 'Confirmed' : 'Paid',
+      status:
+        orderPayload.status === 'Pending Payment'
+          ? 'Pending Payment'
+          : orderPayload.totalPrice === 0
+            ? 'Confirmed'
+            : 'Paid',
     })
     .select()
     .single();

@@ -1,30 +1,24 @@
-import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router';
-import { useForm } from 'react-hook-form';
-import { useDispatch, useSelector } from 'react-redux';
-import {
-  ArrowLeft,
-  Lock,
-  CreditCard,
-  Smartphone,
-  ShieldCheck,
-  Trees,
-  CheckCircle2,
-} from 'lucide-react';
-import Footer from './Footer';
-import { useRouteId } from '../hooks/useRouteId';
-import { createOrder } from '../lib/createOrder';
-import { clearCart } from '../store/cartSlice';
+import { ArrowLeft, Lock, CreditCard, Smartphone, ShieldCheck, Trees } from "lucide-react";
+import { useAuthSession } from "../hooks/useAuthSession";
+import { useMutation } from "@tanstack/react-query";
+import { Link, useLocation } from "react-router";
+import { createOrder } from "../lib/createOrder";
+import { supabase } from "../lib/supaBaseClient";
+import { useRouteId } from "../hooks/useRouteId";
+import { useEffect, useState } from "react";
+import { useSelector } from "react-redux";
+import { useForm } from "react-hook-form";
+import Footer from "./Footer";
 
 export default function PaymentPage() {
-  const navigate = useNavigate();
-  const location = useLocation();
+
   const routeId = useRouteId();
-  const dispatch = useDispatch();
+  const location = useLocation();
   const cartItems = useSelector((state) => state.cart.items);
+  const { user, loading: isAuthLoading } = useAuthSession();
 
   const stateData = location.state || {};
-  const selectedArea = stateData.unionCouncil || '';
+  const selectedArea = stateData.unionCouncil || "";
   const sourceTrees =
     Array.isArray(stateData.selectedTrees) && stateData.selectedTrees.length > 0
       ? stateData.selectedTrees
@@ -47,87 +41,102 @@ export default function PaymentPage() {
     Number.isFinite(totalPrice) &&
     totalPrice > 0;
 
-  // Payment method: 'card' | 'jazzcash' | 'easypaisa'
-  const [method, setMethod] = useState('card');
-  const [submitError, setSubmitError] = useState('');
+  const [method, setMethod] = useState("easypaisa");
   const {
     register,
     handleSubmit,
     setValue,
-    clearErrors,
     trigger,
-    formState: { errors, isSubmitting, isValid },
+    formState: { errors, isValid },
   } = useForm({
-    mode: 'onChange',
-    defaultValues: {
-      cardName: stateData.fullName || '',
-      cardNumber: '',
-      expiry: '',
-      cvc: '',
-      email: stateData.email || '',
-      walletPhone: stateData.phone || '',
-    },
+    mode: "onChange",
+    defaultValues: { walletPhone: stateData.phone || "" },
   });
 
   useEffect(() => {
-    trigger();
+    void trigger("walletPhone");
   }, [method, trigger]);
 
-  const handleCardNumberInput = (e) => {
-    const digits = e.target.value.replace(/\D/g, '').slice(0, 16);
-    const formatted = digits.replace(/(.{4})/g, '$1 ').trim();
-    setValue('cardNumber', formatted, {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
-  };
+  const checkoutMutation = useMutation({
+    mutationFn: async ({ walletPhone: submittedPhone }) => {
+      if (!hasOrderData) {
+        throw new Error(
+          "Your tree or area selection is missing. Return to the cart and choose an area.",
+        );
+      }
+      if (!user) throw new Error("Sign in before starting checkout.");
 
-  const handleExpiryInput = (e) => {
-    const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
-    const formatted =
-      digits.length > 2 ? `${digits.slice(0, 2)} / ${digits.slice(2)}` : digits;
-    setValue('expiry', formatted, {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
-  };
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!session?.access_token) {
+        throw new Error(
+          "Your sign-in session has expired. Sign in again to continue.",
+        );
+      }
 
-  const handlePaySubmit = async (values) => {
-    setSubmitError('');
-    if (!hasOrderData) {
-      setSubmitError(
-        'Your tree or area selection is missing. Return to your cart and choose an area.',
-      );
-      return;
-    }
+      const orderPayload = {
+        ...stateData,
+        fullName: stateData.fullName || user.user_metadata?.full_name || "",
+        phone: method === "card" ? stateData.phone || "" : submittedPhone,
+        unionCouncil: selectedArea,
+        selectedTrees,
+        totalPrice,
+        paymentMethod: method,
+        status: "Pending Payment",
+      };
+      const { data: order, error: orderError } =
+        await createOrder(orderPayload);
+      if (orderError) throw orderError;
+      if (!order?.id) throw new Error("The pending order could not be saved.");
 
-    const orderPayload = {
-      ...stateData,
-      fullName: stateData.fullName || values.cardName,
-      phone: values.walletPhone || stateData.phone,
-      unionCouncil: selectedArea,
-      selectedTrees,
-      totalPrice,
-      paymentMethod: method,
-      paymentStatus: 'Paid',
-    };
-    const { data, error } = await createOrder(orderPayload);
+      const response = await fetch("/api/create-payment", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          orderId: order.id,
+          amount: totalPrice,
+          method,
+          phone: method === "card" ? undefined : submittedPhone,
+          email: user.email,
+          routeId,
+        }),
+      });
+      let result;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error("The payment service returned an invalid response.");
+      }
+      if (!response.ok) {
+        throw new Error(result.error || "Could not start SafePay checkout.");
+      }
+      if (typeof result.checkoutUrl !== "string") {
+        throw new Error("SafePay did not return a checkout URL.");
+      }
 
-    if (error) {
-      console.error('Order failed:', error.message);
-      setSubmitError(error.message);
-      return;
-    }
+      const checkoutUrl = new URL(result.checkoutUrl);
+      if (
+        checkoutUrl.protocol !== "https:" ||
+        checkoutUrl.hostname !== "sandbox.api.getsafepay.com"
+      ) {
+        throw new Error("SafePay returned an invalid checkout URL.");
+      }
 
-    dispatch(clearCart());
-    navigate(`/thankyou/${routeId}`, {
-      state: { ...orderPayload, dbRecord: data },
-    });
-  };
+      return checkoutUrl.href;
+    },
+    onSuccess: (checkoutUrl) => {
+      window.location.assign(checkoutUrl);
+    },
+  });
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface antialiased">
-      {/* Task Flow Header + Progress Bar */}
       <header className="sticky top-0 z-30 bg-surface-lowest/95 backdrop-blur-sm border-b border-outline-variant">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 flex flex-col gap-2.5">
           <div className="flex items-center justify-between gap-3">
@@ -153,7 +162,6 @@ export default function PaymentPage() {
             <span className="w-10" aria-hidden="true" />
           </div>
 
-          {/* Progress Bar (90% for Step 4 of 4) */}
           <div
             className="w-full h-1.5 rounded-full bg-surface-container-low overflow-hidden"
             role="progressbar"
@@ -167,11 +175,8 @@ export default function PaymentPage() {
         </div>
       </header>
 
-      {/* Main Responsive Content */}
       <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10 lg:pt-12 pb-32 sm:pb-16 flex flex-col gap-6 sm:gap-8">
-        {/* Responsive Layout: Single Column on Mobile -> Split Grid on Laptop/Desktop */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-          {/* Left Column: Order Summary Card (Desktop Sticky) */}
           <aside className="lg:col-span-5 bg-primary-container text-on-primary-container rounded-2xl p-6 sm:p-7 flex flex-col gap-5 border border-primary/20 lg:sticky lg:top-28">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-lowest text-primary font-label text-xs font-semibold shadow-xs">
@@ -179,7 +184,7 @@ export default function PaymentPage() {
                 <span>Order Summary</span>
               </span>
               <span className="font-label text-xs font-semibold text-primary tabular-nums">
-                {selectedArea || 'No area selected'}
+                {selectedArea || "No area selected"}
               </span>
             </div>
 
@@ -190,12 +195,10 @@ export default function PaymentPage() {
                   className="flex items-center justify-between gap-2 bg-surface-lowest/70 px-3.5 py-2.5 rounded-xl text-sm"
                 >
                   <span className="font-body font-medium text-on-surface">
-                    {item.qty}× {item.name} {item.price === 0 ? '(Free)' : ''}
+                    {item.qty}× {item.name} {item.price === 0 ? "(Free)" : ""}
                   </span>
                   <span className="font-label font-semibold text-primary tabular-nums">
-                    {item.price === 0
-                      ? 'FREE'
-                      : `PKR ${item.price * item.qty}`}
+                    {item.price === 0 ? "FREE" : `PKR ${item.price * item.qty}`}
                   </span>
                 </div>
               ))}
@@ -206,28 +209,29 @@ export default function PaymentPage() {
                 Total Due
               </span>
               <span className="font-display text-2xl font-extrabold text-primary tabular-nums">
-                PKR {totalPrice.toLocaleString('en-US')}
+                PKR {totalPrice.toLocaleString("en-US")}
               </span>
             </div>
 
             <div className="flex items-center gap-2 pt-1 font-body text-xs text-on-primary-container">
-              <ShieldCheck className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+              <ShieldCheck
+                className="w-4 h-4 text-primary shrink-0"
+                aria-hidden="true"
+              />
               <span>Payment confirmed by gateway before order processing.</span>
             </div>
           </aside>
 
-          {/* Right Column: Payment Form Container */}
           <div className="lg:col-span-7 bg-surface-lowest rounded-2xl p-6 sm:p-8 lg:p-10 shadow-[0_4px_20px_rgba(0,0,0,0.05)] border border-outline-variant/60 flex flex-col gap-6">
             <div className="flex flex-col gap-1.5">
               <h1 className="font-headline text-xl sm:text-2xl font-bold text-on-surface">
                 Payment method
               </h1>
               <p className="font-body text-sm text-on-surface-variant">
-                Your order is confirmed as soon as payment completes[cite: 1].
+                Complete checkout securely on SafePay to finish your donation.
               </p>
             </div>
 
-            {/* Method Switcher Tabs */}
             <div
               role="tablist"
               aria-label="Payment methods"
@@ -236,15 +240,15 @@ export default function PaymentPage() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={method === 'card'}
+                aria-selected={method === "card"}
                 onClick={() => {
-                  setMethod('card');
-                  clearErrors();
+                  setMethod("card");
+                  checkoutMutation.reset();
                 }}
-                className={`min-h-[42px] cursor-pointer px-3 rounded-lg font-label text-xs sm:text-sm font-semibold transition-colors duration-150 inline-flex items-center justify-center gap-1.5 ${
-                  method === 'card'
-                    ? 'bg-primary text-on-primary shadow-xs'
-                    : 'text-on-surface-variant hover:text-primary'
+                className={`min-h-10.5 cursor-pointer px-3 rounded-lg font-label text-xs sm:text-sm font-semibold transition-colors duration-150 inline-flex items-center justify-center gap-1.5 ${
+                  method === "card"
+                    ? "bg-primary text-on-primary shadow-xs"
+                    : "text-on-surface-variant hover:text-primary"
                 }`}
               >
                 <CreditCard className="w-4 h-4" aria-hidden="true" />
@@ -254,15 +258,15 @@ export default function PaymentPage() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={method === 'jazzcash'}
+                aria-selected={method === "jazzcash"}
                 onClick={() => {
-                  setMethod('jazzcash');
-                  clearErrors();
+                  setMethod("jazzcash");
+                  checkoutMutation.reset();
                 }}
-                className={`min-h-[42px] cursor-pointer px-3 rounded-lg font-label text-xs sm:text-sm font-semibold transition-colors duration-150 inline-flex items-center justify-center gap-1.5 ${
-                  method === 'jazzcash'
-                    ? 'bg-primary text-on-primary shadow-xs'
-                    : 'text-on-surface-variant hover:text-primary'
+                className={`min-h-10.5 cursor-pointer px-3 rounded-lg font-label text-xs sm:text-sm font-semibold transition-colors duration-150 inline-flex items-center justify-center gap-1.5 ${
+                  method === "jazzcash"
+                    ? "bg-primary text-on-primary shadow-xs"
+                    : "text-on-surface-variant hover:text-primary"
                 }`}
               >
                 <Smartphone className="w-4 h-4" aria-hidden="true" />
@@ -272,15 +276,15 @@ export default function PaymentPage() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={method === 'easypaisa'}
+                aria-selected={method === "easypaisa"}
                 onClick={() => {
-                  setMethod('easypaisa');
-                  clearErrors();
+                  setMethod("easypaisa");
+                  checkoutMutation.reset();
                 }}
-                className={`min-h-[42px] cursor-pointer px-3 rounded-lg font-label text-xs sm:text-sm font-semibold transition-colors duration-150 inline-flex items-center justify-center gap-1.5 ${
-                  method === 'easypaisa'
-                    ? 'bg-primary text-on-primary shadow-xs'
-                    : 'text-on-surface-variant hover:text-primary'
+                className={`min-h-10.5 cursor-pointer px-3 rounded-lg font-label text-xs sm:text-sm font-semibold transition-colors duration-150 inline-flex items-center justify-center gap-1.5 ${
+                  method === "easypaisa"
+                    ? "bg-primary text-on-primary shadow-xs"
+                    : "text-on-surface-variant hover:text-primary"
                 }`}
               >
                 <Smartphone className="w-4 h-4" aria-hidden="true" />
@@ -288,281 +292,123 @@ export default function PaymentPage() {
               </button>
             </div>
 
-            {/* Payment Form */}
             <form
               id="payment-form"
-              onSubmit={handleSubmit(handlePaySubmit)}
+              onSubmit={handleSubmit((values) =>
+                checkoutMutation.mutate(values),
+              )}
               className="flex flex-col gap-6"
             >
               {!hasOrderData && (
                 <p role="alert" className="text-sm text-red-700">
-                  Your order selection is missing. Return to the cart, choose trees and an area, then continue.
+                  Your order selection is missing. Return to the cart, choose
+                  trees and an area, then continue.
                 </p>
               )}
-              {submitError && (
+              {checkoutMutation.error && (
                 <p role="alert" className="text-sm text-red-700">
-                  {submitError}
+                  {checkoutMutation.error.message}
                 </p>
               )}
 
-              {method === 'card' ? (
-                /* Card Payment Fields */
-                <div className="flex flex-col gap-5">
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="card-name"
-                      className="font-label text-xs sm:text-sm font-semibold text-on-surface"
-                    >
-                      Cardholder Name
-                    </label>
-                    <input
-                      id="card-name"
-                      type="text"
-                      autoComplete="cc-name"
-                      aria-invalid={Boolean(errors.cardName)}
-                      aria-describedby={errors.cardName ? 'card-name-error' : undefined}
-                      {...register('cardName', {
-                        required:
-                          method === 'card'
-                            ? 'Enter the name shown on your card.'
-                            : false,
-                        validate: (value) =>
-                          method !== 'card' ||
-                          value.trim().length >= 2 ||
-                          'Enter a valid cardholder name.',
-                      })}
-                      placeholder="Cardholder name"
-                      className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
-                    {errors.cardName && (
-                      <p id="card-name-error" role="alert" className="text-xs text-red-700">
-                        {errors.cardName.message}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="card-number"
-                      className="font-label text-xs sm:text-sm font-semibold text-on-surface"
-                    >
-                      Card Number
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="card-number"
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="cc-number"
-                        maxLength={19}
-                        aria-invalid={Boolean(errors.cardNumber)}
-                        aria-describedby={errors.cardNumber ? 'card-number-error' : undefined}
-                        {...register('cardNumber', {
-                          validate: (value) =>
-                            method !== 'card' ||
-                            value.replace(/\D/g, '').length === 16 ||
-                            'Enter all 16 digits of your card number.',
-                        })}
-                        onChange={handleCardNumberInput}
-                        placeholder="4242 4242 4242 4242"
-                        className="w-full min-h-[48px] pl-4 pr-12 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-mono text-sm tabular-nums placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                      />
-                      <CreditCard
-                        className="w-5 h-5 text-on-surface-variant absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                        aria-hidden="true"
-                      />
-                    </div>
-                    {errors.cardNumber && (
-                      <p id="card-number-error" role="alert" className="text-xs text-red-700">
-                        {errors.cardNumber.message}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="flex flex-col gap-1.5">
-                      <label
-                        htmlFor="card-expiry"
-                        className="font-label text-xs sm:text-sm font-semibold text-on-surface"
-                      >
-                        Expiry Date
-                      </label>
-                      <input
-                        id="card-expiry"
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="cc-exp"
-                        maxLength={7}
-                        aria-invalid={Boolean(errors.expiry)}
-                        aria-describedby={errors.expiry ? 'card-expiry-error' : undefined}
-                        {...register('expiry', {
-                          validate: (value) => {
-                            if (method !== 'card') return true;
-                            const match = /^(0[1-9]|1[0-2])\s*\/\s*(\d{2})$/.exec(
-                              value,
-                            );
-                            if (!match) return 'Enter the expiry as MM / YY.';
-
-                            const month = Number(match[1]);
-                            const year = 2000 + Number(match[2]);
-                            const now = new Date();
-                            if (
-                              year < now.getFullYear() ||
-                              (year === now.getFullYear() &&
-                                month < now.getMonth() + 1)
-                            ) {
-                              return 'This card has expired.';
-                            }
-                            return true;
-                          },
-                        })}
-                        onChange={handleExpiryInput}
-                        placeholder="MM / YY"
-                        className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-mono text-sm tabular-nums placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                      />
-                      {errors.expiry && (
-                        <p id="card-expiry-error" role="alert" className="text-xs text-red-700">
-                          {errors.expiry.message}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <label
-                        htmlFor="card-cvc"
-                        className="font-label text-xs sm:text-sm font-semibold text-on-surface"
-                      >
-                        CVC
-                      </label>
-                      <input
-                        id="card-cvc"
-                        type="password"
-                        inputMode="numeric"
-                        autoComplete="cc-csc"
-                        maxLength={4}
-                        aria-invalid={Boolean(errors.cvc)}
-                        aria-describedby={errors.cvc ? 'card-cvc-error' : undefined}
-                        {...register('cvc', {
-                          validate: (value) =>
-                            method !== 'card' ||
-                            /^\d{3,4}$/.test(value) ||
-                            'Enter a 3- or 4-digit security code.',
-                        })}
-                        onChange={(event) =>
-                          setValue(
-                            'cvc',
-                            event.target.value.replace(/\D/g, '').slice(0, 4),
-                            { shouldDirty: true, shouldValidate: true },
-                          )
-                        }
-                        placeholder="123"
-                        className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-mono text-sm tabular-nums placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                      />
-                      {errors.cvc && (
-                        <p id="card-cvc-error" role="alert" className="text-xs text-red-700">
-                          {errors.cvc.message}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="billing-email"
-                      className="font-label text-xs sm:text-sm font-semibold text-on-surface"
-                    >
-                      Receipt Email
-                    </label>
-                    <input
-                      id="billing-email"
-                      type="email"
-                      autoComplete="email"
-                      aria-invalid={Boolean(errors.email)}
-                      aria-describedby={errors.email ? 'billing-email-error' : undefined}
-                      {...register('email', {
-                        required:
-                          method === 'card' ? 'Enter a receipt email.' : false,
-                        validate: (value) =>
-                          method !== 'card' ||
-                          /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ||
-                          'Enter a valid email address.',
-                      })}
-                      className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
-                    {errors.email && (
-                      <p id="billing-email-error" role="alert" className="text-xs text-red-700">
-                        {errors.email.message}
-                      </p>
-                    )}
-                  </div>
+              {method === "card" ? (
+                <div className="rounded-xl bg-surface-container-low p-4">
+                  <p className="font-label text-sm font-semibold text-on-surface">
+                    Card details are entered securely on SafePay.
+                  </p>
+                  <p className="mt-1 font-body text-sm text-on-surface-variant">
+                    Your card number and security code are never collected or
+                    stored by this site.
+                  </p>
                 </div>
               ) : (
-                /* Mobile Wallet Fields (JazzCash / Easypaisa) */
-                <div className="flex flex-col gap-5">
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="wallet-phone"
-                      className="font-label text-xs sm:text-sm font-semibold text-on-surface"
-                    >
-                      {method === 'jazzcash' ? 'JazzCash' : 'Easypaisa'} Mobile
-                      Account
-                    </label>
-                    <input
-                      id="wallet-phone"
-                      type="tel"
-                      inputMode="numeric"
-                      aria-invalid={Boolean(errors.walletPhone)}
-                      aria-describedby={errors.walletPhone ? 'wallet-phone-error' : undefined}
-                      {...register('walletPhone', {
-                        required:
-                          method !== 'card'
-                            ? 'Enter the mobile wallet phone number.'
-                            : false,
-                        validate: (value) => {
-                          if (method === 'card') return true;
-                          const digits = value.replace(/\D/g, '');
-                          return (
-                            (digits.length >= 10 && digits.length <= 15) ||
-                            'Enter a valid phone number.'
-                          );
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="wallet-phone"
+                    className="font-label text-xs sm:text-sm font-semibold text-on-surface"
+                  >
+                    {method === "jazzcash" ? "JazzCash" : "Easypaisa"} Account
+                    Number
+                  </label>
+                  <input
+                    id="wallet-phone"
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel"
+                    maxLength={11}
+                    aria-invalid={Boolean(errors.walletPhone)}
+                    aria-describedby={
+                      errors.walletPhone ? "wallet-phone-error" : undefined
+                    }
+                    {...register("walletPhone", {
+                      validate: (value) =>
+                        method === "card" ||
+                        /^03\d{9}$/.test(value) ||
+                        "Enter a valid 11-digit mobile number, such as 03001234567.",
+                    })}
+                    onChange={(event) => {
+                      checkoutMutation.reset();
+                      setValue(
+                        "walletPhone",
+                        event.target.value.replace(/\D/g, "").slice(0, 11),
+                        {
+                          shouldDirty: true,
+                          shouldTouch: true,
+                          shouldValidate: true,
                         },
-                      })}
-                      placeholder="0300 1234567"
-                      className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-mono text-sm tabular-nums placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                    />
-                    {errors.walletPhone && (
-                      <p id="wallet-phone-error" role="alert" className="text-xs text-red-700">
-                        {errors.walletPhone.message}
-                      </p>
-                    )}
-                    <p className="font-label text-xs text-on-surface-variant">
-                      You&#39;ll receive an MPIN prompt on your phone to approve
-                      PKR {totalPrice.toLocaleString('en-US')}.
+                      );
+                    }}
+                    placeholder="03001234567"
+                    className="w-full min-h-12 px-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-mono text-sm tabular-nums placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                  />
+                  {errors.walletPhone && (
+                    <p
+                      id="wallet-phone-error"
+                      role="alert"
+                      className="text-xs text-red-700"
+                    >
+                      {errors.walletPhone.message}
                     </p>
-                  </div>
+                  )}
+                  <p className="font-label text-xs text-on-surface-variant">
+                    Enter the mobile number registered to your wallet.
+                  </p>
                 </div>
               )}
 
-              {/* Trust Signal */}
+              {!isAuthLoading && !user && (
+                <p role="alert" className="text-sm text-red-700">
+                  Sign in to continue to payment.
+                </p>
+              )}
+
               <div className="pt-3 border-t border-outline-variant flex items-center justify-center gap-2 text-on-surface-variant">
-                <Lock className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+                <Lock
+                  className="w-4 h-4 text-primary shrink-0"
+                  aria-hidden="true"
+                />
                 <span className="font-label text-xs">
-                  256-bit SSL encrypted • Verified civic gateway
+                  Secure payment handled by SafePay.
                 </span>
               </div>
 
-              {/* Desktop/Tablet Inline Pay Button */}
               <div className="hidden sm:block pt-1">
                 <button
                   type="submit"
-                  disabled={!hasOrderData || !isValid || isSubmitting}
-                  className="w-full inline-flex cursor-pointer items-center justify-center gap-2 min-h-[52px] px-6 py-3 rounded-xl bg-primary text-on-primary font-label text-base font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.08)] disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={
+                    !hasOrderData ||
+                    !user ||
+                    isAuthLoading ||
+                    checkoutMutation.isPending ||
+                    !isValid
+                  }
+                  className="w-full inline-flex cursor-pointer items-center justify-center gap-2 min-h-13 px-6 py-3 rounded-xl bg-primary text-on-primary font-label text-base font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.08)] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Lock className="w-4 h-4" aria-hidden="true" />
                   <span className="tabular-nums">
-                    {isSubmitting
-                      ? 'Saving order...'
-                      : `Pay PKR ${totalPrice.toLocaleString('en-US')}`}
+                    {checkoutMutation.isPending
+                      ? "Starting checkout..."
+                      : `Continue to SafePay - PKR ${totalPrice.toLocaleString("en-US")}`}
                   </span>
                 </button>
               </div>
@@ -571,25 +417,30 @@ export default function PaymentPage() {
         </div>
       </main>
 
-      {/* Sticky Bottom Pay CTA Bar (Mobile Only — Desktop/Tablet uses inline button) */}
       <footer className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-surface-lowest/95 backdrop-blur-sm border-t border-outline-variant">
         <div className="px-4 py-3">
           <button
             type="submit"
             form="payment-form"
-            disabled={!hasOrderData || !isValid || isSubmitting}
-            className="w-full inline-flex cursor-pointer items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-primary text-on-primary font-label text-[15px] font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.08)] disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={
+              !hasOrderData ||
+              !user ||
+              isAuthLoading ||
+              checkoutMutation.isPending ||
+              !isValid
+            }
+            className="w-full inline-flex cursor-pointer items-center justify-center gap-2 min-h-12 px-6 py-3 rounded-xl bg-primary text-on-primary font-label text-[15px] font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.08)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Lock className="w-4 h-4" aria-hidden="true" />
             <span className="tabular-nums">
-              {isSubmitting
-                ? 'Saving order...'
-                : `Pay PKR ${totalPrice.toLocaleString('en-US')}`}
+              {checkoutMutation.isPending
+                ? "Starting checkout..."
+                : `Continue to SafePay - PKR ${totalPrice.toLocaleString("en-US")}`}
             </span>
           </button>
         </div>
       </footer>
-      <Footer/>
+      <Footer />
     </div>
   );
 }

@@ -1,7 +1,7 @@
-import { Trees, User, Sun, BadgeCheck, MapPin, Sprout, Award, Plus, Minus, ArrowRight, ArrowLeft } from 'lucide-react';
+import { Trees, User, Sun, BadgeCheck, MapPin, Sprout, Award, Plus, Minus, ArrowRight, ArrowLeft, Menu, X } from 'lucide-react';
 import { supabase  } from '../lib/supaBaseClient';
 import { useRouteId } from '../hooks/useRouteId';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Footer from '../Components/Footer';
 import { Link } from 'react-router';
 
@@ -120,6 +120,10 @@ export default function HomePage() {
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
   const [ucCount, setUcCount] = useState(0);
   const [lang, setLang] = useState('en');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const mobileMenuTriggerRef = useRef(null);
+  const mobileMenuCloseRef = useRef(null);
+  const mobileNavigationRef = useRef(null);
   const id = useRouteId();
 
   const t = TRANSLATIONS[lang];
@@ -186,6 +190,47 @@ export default function HomePage() {
     setOpenFaqIndex((prev) => (prev === index ? null : index));
   };
 
+  useEffect(() => {
+    if (!isMobileMenuOpen) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    mobileMenuCloseRef.current?.focus();
+
+    const handleMenuKeydown = (event) => {
+      if (event.key === 'Escape') {
+        setIsMobileMenuOpen(false);
+        return;
+      }
+
+      if (event.key !== 'Tab') return;
+
+      const focusableItems = mobileNavigationRef.current?.querySelectorAll(
+        'a[href], button:not([disabled])',
+      );
+      if (!focusableItems?.length) return;
+
+      const firstItem = focusableItems[0];
+      const lastItem = focusableItems[focusableItems.length - 1];
+      if (event.shiftKey && document.activeElement === firstItem) {
+        event.preventDefault();
+        lastItem.focus();
+      } else if (!event.shiftKey && document.activeElement === lastItem) {
+        event.preventDefault();
+        firstItem.focus();
+      }
+    };
+
+    window.addEventListener('keydown', handleMenuKeydown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleMenuKeydown);
+      if (mobileMenuTriggerRef.current?.isConnected) {
+        mobileMenuTriggerRef.current.focus();
+      }
+    };
+  }, [isMobileMenuOpen]);
+
   return (
     <div
       dir={isUrdu ? 'rtl' : 'ltr'}
@@ -209,7 +254,7 @@ export default function HomePage() {
 
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-8"
+            className="hidden xl:flex items-center gap-5 2xl:gap-8"
           >
             <Link
               to={`/donate-tree/${id}`}
@@ -237,7 +282,7 @@ export default function HomePage() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="hidden xl:flex items-center gap-2 sm:gap-3 shrink-0">
             <div
               role="group"
               aria-label="Language toggle"
@@ -285,8 +330,148 @@ export default function HomePage() {
               <span>{t.donateCta}</span>
             </Link>
           </div>
+
+          <button
+            ref={mobileMenuTriggerRef}
+            type="button"
+            onClick={() => setIsMobileMenuOpen(true)}
+            aria-label="Open navigation menu"
+            aria-expanded={isMobileMenuOpen}
+            aria-controls="mobile-navigation"
+            className="xl:hidden inline-flex h-10 w-10 items-center justify-center rounded-full bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <Menu className="h-5 w-5" aria-hidden="true" />
+          </button>
         </div>
       </header>
+
+      {isMobileMenuOpen && (
+        <div className="xl:hidden fixed inset-0 z-50">
+          <button
+            type="button"
+            onClick={() => setIsMobileMenuOpen(false)}
+            aria-label="Close navigation menu"
+            className="absolute inset-0 bg-black/40"
+          />
+          <aside
+            ref={mobileNavigationRef}
+            id="mobile-navigation"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile navigation"
+            className={`absolute inset-y-0 ${
+              isUrdu ? 'right-0' : 'left-0'
+            } flex w-[min(88vw,22rem)] flex-col overflow-y-auto bg-surface-lowest p-5 shadow-2xl`}
+          >
+            <div className="flex items-center justify-between border-b border-outline-variant pb-5">
+              <Link
+                to="/"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="flex items-center gap-2.5 rounded-md"
+              >
+                <span className="flex h-9 w-9 items-center justify-center rounded-md bg-primary text-on-primary">
+                  <Trees className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="font-headline text-base font-bold text-primary">
+                  {t.brandName}
+                </span>
+              </Link>
+              <button
+                ref={mobileMenuCloseRef}
+                type="button"
+                onClick={() => setIsMobileMenuOpen(false)}
+                aria-label="Close navigation menu"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-low focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <nav
+              aria-label="Mobile primary navigation"
+              className="flex flex-col gap-1 py-5"
+            >
+              <Link
+                to={`/donate-tree/${id}`}
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="rounded-xl px-4 py-3 font-label text-sm font-medium text-on-surface hover:bg-primary-container hover:text-primary"
+              >
+                {t.treesForAreaCta}
+              </Link>
+              <a
+                href="#how-it-works"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="rounded-xl px-4 py-3 font-label text-sm font-medium text-on-surface hover:bg-primary-container hover:text-primary"
+              >
+                {t.howTitle}
+              </a>
+              <a
+                href="#faq"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="rounded-xl px-4 py-3 font-label text-sm font-medium text-on-surface hover:bg-primary-container hover:text-primary"
+              >
+                {t.faqHeading}
+              </a>
+              <Link
+                to="/volunteer"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="rounded-xl px-4 py-3 font-label text-sm font-medium text-on-surface hover:bg-primary-container hover:text-primary"
+              >
+                {t.volunteerCta}
+              </Link>
+            </nav>
+
+            <div className="mt-auto flex flex-col gap-4 border-t border-outline-variant pt-5">
+              <div
+                role="group"
+                aria-label="Language toggle"
+                className="inline-flex w-fit items-center p-1 rounded-full bg-surface-container-low border border-outline-variant"
+              >
+                <button
+                  type="button"
+                  onClick={() => setLang('en')}
+                  aria-pressed={lang === 'en'}
+                  className={`px-3 py-1.5 rounded-full font-label text-xs font-semibold transition-colors duration-150 ${
+                    lang === 'en'
+                      ? 'bg-primary text-on-primary'
+                      : 'text-on-surface-variant hover:text-primary'
+                  }`}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLang('ur')}
+                  aria-pressed={lang === 'ur'}
+                  className={`px-3 py-1.5 rounded-full font-label text-xs font-semibold transition-colors duration-150 ${
+                    lang === 'ur'
+                      ? 'bg-primary text-on-primary'
+                      : 'text-on-surface-variant hover:text-primary'
+                  }`}
+                >
+                  اردو
+                </button>
+              </div>
+              <Link
+                to={`/auth/login/${id}`}
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary-container px-4 font-label text-sm font-semibold text-on-primary-container hover:bg-outline-variant"
+              >
+                <User className="h-4 w-4" aria-hidden="true" />
+                <span>{t.myTreesLink}</span>
+              </Link>
+              <Link
+                to={`/auth/login/${id}`}
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 font-label text-sm font-semibold text-on-primary hover:bg-primary-hover"
+              >
+                <Trees className="h-4 w-4" aria-hidden="true" />
+                <span>{t.donateCta}</span>
+              </Link>
+            </div>
+          </aside>
+        </div>
+      )}
 
       <main
         id="top"

@@ -176,9 +176,8 @@ export default function Dashboard() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="relative flex items-center gap-2 sm:gap-3 shrink-0">
             <div
-              className="relative"
               onPointerDown={(event) => event.stopPropagation()}
             >
               <button
@@ -195,24 +194,25 @@ export default function Dashboard() {
                 <LogOut className="w-4 h-4" aria-hidden="true" />
                 <span>Log Out</span>
               </button>
-              <ProfileMenu
-                isOpen={isProfileOpen}
-                name={userProfile.name}
-                email={userProfile.email}
-                isLoggingOut={isLoggingOut}
-                error={logoutError}
-                onClose={() => setIsProfileOpen(false)}
-                onLogout={handleLogout}
-              />
             </div>
 
             <Link
               to={`/donate-tree/${routeId}`}
-              className="inline-flex items-center hover:cursor-pointer gap-1.5 px-3.5 sm:px-5 min-h-10 rounded-full bg-primary text-on-primary hover:bg-primary-hover font-label text-xs sm:text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary shadow-sm"
+              aria-label="Donate a Tree"
+              className="inline-flex min-w-10 items-center justify-center hover:cursor-pointer gap-1.5 px-3 sm:px-5 min-h-10 rounded-full bg-primary text-on-primary hover:bg-primary-hover font-label text-xs sm:text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary shadow-sm"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>Donate a Tree</span>
+              <span className="hidden sm:inline">Donate a Tree</span>
             </Link>
+            <ProfileMenu
+              isOpen={isProfileOpen}
+              name={userProfile.name}
+              email={userProfile.email}
+              isLoggingOut={isLoggingOut}
+              error={logoutError}
+              onClose={() => setIsProfileOpen(false)}
+              onLogout={handleLogout}
+            />
           </div>
         </div>
       </header>

@@ -96,7 +96,7 @@ export default function TreesProducts() {
       <header className="sticky top-0 z-30 bg-surface-lowest/95 backdrop-blur-sm border-b border-outline-variant">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 md:h-20 flex items-center justify-between gap-3">
           <Link
-            to="/"
+            to={user ? `/dashboard/${routeId}` : "/"}
             className="flex items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-primary rounded-md shrink-0"
           >
             <span className="w-9 h-9 md:w-10 md:h-10 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
@@ -128,9 +128,8 @@ export default function TreesProducts() {
                 </Link>
               </nav>
 
-              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              <div className="relative flex items-center gap-2 sm:gap-3 shrink-0">
                 <div
-                  className="relative"
                   onPointerDown={(event) => event.stopPropagation()}
                 >
                   <button
@@ -147,20 +146,6 @@ export default function TreesProducts() {
                     <LogOut className="w-4 h-4" aria-hidden="true" />
                     <span>Log Out</span>
                   </button>
-                  <ProfileMenu
-                    isOpen={isProfileOpen}
-                    name={
-                      user?.user_metadata?.full_name ||
-                      user?.user_metadata?.name ||
-                      user?.email?.split("@")[0] ||
-                      ""
-                    }
-                    email={user?.email || ""}
-                    isLoggingOut={isLoggingOut}
-                    error={logoutError}
-                    onClose={() => setIsProfileOpen(false)}
-                    onLogout={handleLogout}
-                  />
                 </div>
 
                 <Link
@@ -174,6 +159,20 @@ export default function TreesProducts() {
                     {totalQty}
                   </span>
                 </Link>
+                <ProfileMenu
+                  isOpen={isProfileOpen}
+                  name={
+                    user?.user_metadata?.full_name ||
+                    user?.user_metadata?.name ||
+                    user?.email?.split("@")[0] ||
+                    ""
+                  }
+                  email={user?.email || ""}
+                  isLoggingOut={isLoggingOut}
+                  error={logoutError}
+                  onClose={() => setIsProfileOpen(false)}
+                  onLogout={handleLogout}
+                />
               </div>
             </>
           ) : (

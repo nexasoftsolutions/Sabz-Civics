@@ -47,14 +47,6 @@ const Footer = () => {
                     to={`/donate-tree/${routeId}`}
                     className="font-body text-sm text-on-surface-variant hover:text-primary transition-colors"
                   >
-                    Tree Products
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    to={`/select-area/${routeId}`}
-                    className="font-body text-sm text-on-surface-variant hover:text-primary transition-colors"
-                  >
                     Donate a Tree
                   </Link>
                 </li>
@@ -144,7 +136,7 @@ const Footer = () => {
               © 2026 SabzCivic. All rights reserved.
             </p>
             <p className="font-label text-xs font-semibold text-primary">
-              Designed and developed by nexaSoftSolutions
+              Designed and developed by Nexasoft Solutions
             </p>
           </div>
         </div>

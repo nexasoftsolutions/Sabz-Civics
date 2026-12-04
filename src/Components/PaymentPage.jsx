@@ -77,8 +77,10 @@ export default function PaymentPage() {
         );
       }
 
+      const paymentOrderCode = `TREE-${new Date().getFullYear()}-${crypto.randomUUID()}`;
       const orderPayload = {
         ...stateData,
+        orderId: paymentOrderCode,
         fullName: stateData.fullName || user.user_metadata?.full_name || "",
         phone: method === "card" ? stateData.phone || "" : submittedPhone,
         unionCouncil: selectedArea,

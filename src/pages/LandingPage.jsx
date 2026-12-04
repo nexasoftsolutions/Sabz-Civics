@@ -115,7 +115,8 @@ const TRANSLATIONS = {
 };
 
 export default function HomePage() {  
-  const [completedOrders, setCompletedOrders] = useState(0);
+  const [donatedTreeCount, setDonatedTreeCount] = useState(null);
+  const [treeCountError, setTreeCountError] = useState('');
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
   const [ucCount, setUcCount] = useState(0);
   const [lang, setLang] = useState('en');
@@ -138,32 +139,47 @@ export default function HomePage() {
   }, [lang, isUrdu]);
 
   useEffect(() => {
-    async function fetchImpactStats() {
-      // Note: If you want ALL submitted orders counted, remove the .in(...) filter
-      const { count: ordersTotal, error: ordersError } = await supabase
-        .from('orders')
-        .select('*', { count: 'exact', head: true })
-        .in('status', ['Completed', 'Planted']);
+    let isMounted = true;
 
-      if (ordersError) {
-        console.error('Error fetching completed orders:', ordersError.message);
+    async function fetchImpactStats() {
+      const [treeCountResult, ucResult] = await Promise.all([
+        supabase.rpc('get_public_donated_tree_count'),
+        supabase
+          .from('union_councils')
+          .select('*', { count: 'exact', head: true })
+          .eq('province', 'Punjab'),
+      ]);
+
+      if (!isMounted) return;
+
+      if (treeCountResult.error) {
+        console.error(
+          'Error fetching donated tree total:',
+          treeCountResult.error.message,
+        );
+        setTreeCountError('Tree total is temporarily unavailable.');
       } else {
-        setCompletedOrders(ordersTotal || 0);
+        const total = Number(treeCountResult.data);
+        if (!Number.isSafeInteger(total) || total < 0) {
+          console.error('Supabase returned an invalid donated tree total.');
+          setTreeCountError('Tree total is temporarily unavailable.');
+        } else {
+          setDonatedTreeCount(total);
+          setTreeCountError('');
+        }
       }
 
-      const { count: totalUCs, error: ucError } = await supabase
-        .from('union_councils')
-        .select('*', { count: 'exact', head: true })
-        .eq('province', 'Punjab');
-
-      if (ucError) {
-        console.error('Error fetching union councils:', ucError.message);
+      if (ucResult.error) {
+        console.error('Error fetching union councils:', ucResult.error.message);
       } else {
-        setUcCount(totalUCs || 0);
+        setUcCount(ucResult.count || 0);
       }
     }
 
-    fetchImpactStats();
+    void fetchImpactStats();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const toggleFaq = (index) => {
@@ -338,11 +354,18 @@ export default function HomePage() {
               <div className="flex items-baseline justify-between gap-4">
                 <div className="flex flex-col gap-1">
                   <p className="font-display text-3xl sm:text-4xl font-extrabold tabular-nums text-primary leading-none">
-                    {completedOrders.toLocaleString()}+
+                    {donatedTreeCount === null
+                      ? '—'
+                      : `${donatedTreeCount.toLocaleString()}+`}
                   </p>
                   <p className="font-title text-sm sm:text-base font-semibold text-on-primary-container">
                     {t.treesPlantedLabel}
                   </p>
+                  {treeCountError && (
+                    <p role="status" className="font-label text-xs text-on-primary-container">
+                      {treeCountError}
+                    </p>
+                  )}
                 </div>
               </div>
 

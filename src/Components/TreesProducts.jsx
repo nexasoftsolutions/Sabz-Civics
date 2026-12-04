@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { useState, useEffect, useMemo } from "react";
 import { useRouteId } from "../hooks/useRouteId";
 import { supabase } from "../lib/supaBaseClient";
+import { useQuery } from "@tanstack/react-query";
 import ProfileMenu from "./ProfileMenu";
 import { Link } from "react-router";
 import Footer from "./Footer";
@@ -16,21 +17,34 @@ const CATEGORIES = [
 ];
 
 export default function TreesProducts() {
+
   const routeId = useRouteId();
   const dispatch = useDispatch();
   const cartItems = useSelector((state) => state.cart.items);
-  const [trees, setTrees] = useState([]);
+  
   const [selectedCategory, setSelectedCategory] = useState("all");
-  const [user, setUser] = useState(null);
-  const cart = useMemo(
-    () => Object.fromEntries(cartItems.map((item) => [item.id, item.qty])),
-    [cartItems],
-  );
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const GUEST_LOGIN_PATH = `/auth/login/${routeId}`;
+  const [user, setUser] = useState(null);
+  const treesQuery = useQuery({
+    queryKey: ["trees"],
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("trees").select("*");
 
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const trees = treesQuery.data ?? [];
+  const cart = useMemo(
+    () => Object.fromEntries(cartItems.map((item) => [item.id, item.qty])),
+    [cartItems],
+  );
+  
   useEffect(() => {
     const {
       data: { subscription },
@@ -46,20 +60,6 @@ export default function TreesProducts() {
 
     return () => subscription.unsubscribe();
   }, [dispatch]);
-
-  useEffect(() => {
-    async function fetchTrees() {
-      const { data, error } = await supabase.from("trees").select("*");
-
-      if (error) {
-        console.error("Error fetching trees from Supabase:", error.message);
-      } else {
-        console.log("Successfully fetched trees:", data);
-        setTrees(data || []);
-      }
-    }
-    fetchTrees();
-  }, []);
 
   const updateCart = (tree, delta) => {
     dispatch(changeCartItem({ tree, delta }));
@@ -262,10 +262,27 @@ export default function TreesProducts() {
           </div>
         </section>
 
+        {treesQuery.isLoading && (
+          <p role="status" className="text-sm text-on-surface-variant">
+            Loading tree products...
+          </p>
+        )}
+        {treesQuery.error && (
+          <p role="alert" className="text-sm text-red-700">
+            Could not load tree products: {treesQuery.error.message}
+          </p>
+        )}
         <section
           className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6"
           aria-label="Tree products"
         >
+          {!treesQuery.isLoading &&
+            !treesQuery.error &&
+            filteredTrees.length === 0 && (
+              <p className="md:col-span-2 lg:col-span-3 text-sm text-on-surface-variant">
+                No trees are available in this category.
+              </p>
+            )}
           {filteredTrees.map((tree) => {
             const qty = cart[tree.id] || 0;
             const isFree = tree.price === 0;

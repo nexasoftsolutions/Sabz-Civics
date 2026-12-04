@@ -1,10 +1,11 @@
 import { Trees, LogOut, Plus, Leaf, Download, MapPin, Calendar } from "lucide-react";
 import { useRouteId } from "../hooks/useRouteId";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../lib/supaBaseClient";
-import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import ProfileMenu from "./ProfileMenu";
 import { Link } from "react-router";
+import { useState } from "react";
 import Footer from "./Footer";
 
 const formatOrderTrees = (trees) => {
@@ -19,112 +20,98 @@ export default function Dashboard() {
   const routeId = useRouteId();
   const navigate = useNavigate();
 
-  const [userProfile, setUserProfile] = useState({ name: "", email: "" });
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
-  const [ordersError, setOrdersError] = useState("");
-  const [orders, setOrders] = useState([]);
-  const [donationTotals, setDonationTotals] = useState({
-    totalTrees: 0,
-    unionCouncils: 0,
+
+  const userQuery = useQuery({
+    queryKey: ["dashboard-user"],
+    retry: false,
+    queryFn: async () => {
+      const {
+        data: { user },
+        error,
+      } = await supabase.auth.getUser();
+
+      if (error) throw error;
+      if (!user) throw new Error("Sign in to view your donation history.");
+      return user;
+    },
   });
 
-  useEffect(() => {
-    let isMounted = true;
+  const userId = userQuery.data?.id;
+  const ordersQuery = useQuery({
+    queryKey: ["dashboard-orders", userId],
+    enabled: Boolean(userId),
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("orders")
+        .select(
+          "id, order_code, status, trees, tehsil, union_council, plant_in_name, occasion, created_at"
+        )
+        .eq("user_id", userId)
+        .in("status", ["Paid", "Confirmed"])
+        .order("created_at", { ascending: false });
 
-    async function fetchDashboardData() {
-      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      if (error) throw error;
+      return data;
+    },
+  });
 
-      if (!isMounted) return;
-      if (userError) {
-        console.error("Error fetching signed-in user:", userError.message);
-        setOrdersError(userError.message);
-        return;
-      }
-      if (!user) {
-        setOrdersError("Sign in to view your donation history.");
-        return;
-      }
-
-      setUserProfile({
-        name:
-          user.user_metadata?.full_name ||
-          user.user_metadata?.name ||
-          user.email?.split("@")[0] ||
-          "",
-        email: user.email || "",
-      });
-
-      const [ordersResult, totalsResult] = await Promise.all([
-        supabase
-          .from("orders")
-          .select(
-            "order_code, status, trees, tehsil, union_council, plant_in_name, occasion, created_at"
-          )
-          .eq("user_id", user.id)
-          .in("status", ["Paid", "Confirmed"])
-          .order("created_at", { ascending: false }),
-        supabase.rpc("get_my_donation_totals"),
-      ]);
-
-      if (!isMounted) return;
-      if (ordersResult.error) {
-        console.error(
-          "Error fetching donation history:",
-          ordersResult.error.message
-        );
-        setOrdersError(ordersResult.error.message);
-      } else {
-        setOrders(ordersResult.data || []);
+  const totalsQuery = useQuery({
+    queryKey: ["dashboard-donation-totals", userId],
+    enabled: Boolean(userId),
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_my_donation_totals");
+      if (error) {
+        if (error.code === "PGRST202") {
+          throw new Error(
+            "Supabase is missing get_my_donation_totals. Run the order ownership migration in the Supabase SQL Editor, then reload the API schema cache."
+          );
+        }
+        throw error;
       }
 
-      if (totalsResult.error) {
-        console.error(
-          "Error fetching donation totals:",
-          totalsResult.error.message
-        );
-        const totalsErrorMessage =
-          totalsResult.error.code === "PGRST202"
-            ? "Supabase is missing get_my_donation_totals. Run the order ownership migration in the Supabase SQL Editor, then reload the API schema cache."
-            : totalsResult.error.message;
-        setOrdersError((currentError) =>
-          currentError
-            ? `${currentError}; ${totalsErrorMessage}`
-            : totalsErrorMessage
-        );
-        return;
-      }
-
-      const totals = totalsResult.data?.[0];
-      if (!totals) {
-        const errorMessage = "Donation totals were not returned.";
-        console.error(errorMessage);
-        setOrdersError((currentError) =>
-          currentError ? `${currentError}; ${errorMessage}` : errorMessage
-        );
-        return;
-      }
+      const totals = data?.[0];
+      if (!totals) throw new Error("Donation totals were not returned.");
 
       const totalTrees = Number(totals.total_trees);
       const unionCouncils = Number(totals.union_council_count);
       if (!Number.isFinite(totalTrees) || !Number.isFinite(unionCouncils)) {
-        const errorMessage = "Donation totals returned an invalid value.";
-        console.error(errorMessage);
-        setOrdersError((currentError) =>
-          currentError ? `${currentError}; ${errorMessage}` : errorMessage
-        );
-        return;
+        throw new Error("Donation totals returned an invalid value.");
       }
 
-      setDonationTotals({ totalTrees, unionCouncils });
-    }
+      return { totalTrees, unionCouncils };
+    },
+  });
 
-    fetchDashboardData();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  const user = userQuery.data;
+  const userProfile = {
+    name:
+      user?.user_metadata?.full_name ||
+      user?.user_metadata?.name ||
+      user?.email?.split("@")[0] ||
+      "",
+    email: user?.email || "",
+  };
+  const orders = ordersQuery.data || [];
+  const donationTotals = totalsQuery.data;
+  const dashboardErrors = [
+    userQuery.error?.message,
+    ordersQuery.error?.message,
+    totalsQuery.error?.message,
+  ]
+    .filter(Boolean)
+    .join("; ");
+  const isDashboardLoading =
+    userQuery.isFetching ||
+    (Boolean(userId) && (ordersQuery.isFetching || totalsQuery.isFetching));
+  const totalTreesDisplay =
+    donationTotals?.totalTrees ?? (isDashboardLoading ? "…" : "—");
+  const unionCouncilsDisplay =
+    donationTotals?.unionCouncils ?? (isDashboardLoading ? "…" : "—");
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -243,7 +230,7 @@ export default function Dashboard() {
             <div className="grid grid-cols-2 gap-4 pt-1">
               <div className="flex flex-col gap-1">
                 <p className="font-display text-3xl sm:text-4xl font-extrabold tabular-nums text-on-primary leading-none">
-                  {donationTotals.totalTrees}
+                  {totalTreesDisplay}
                 </p>
                 <p className="font-body text-xs sm:text-sm text-on-primary/90">
                   Trees Donated
@@ -251,7 +238,7 @@ export default function Dashboard() {
               </div>
               <div className="flex flex-col gap-1">
                 <p className="font-display text-3xl sm:text-4xl font-extrabold tabular-nums text-on-primary leading-none">
-                  {donationTotals.unionCouncils}
+                  {unionCouncilsDisplay}
                 </p>
                 <p className="font-body text-xs sm:text-sm text-on-primary/90">
                   Union Councils
@@ -273,9 +260,14 @@ export default function Dashboard() {
               {orders.length} orders
             </span>
           </div>
-          {ordersError && (
+          {isDashboardLoading && (
+            <p role="status" className="text-sm text-on-surface-variant">
+              Loading dashboard data...
+            </p>
+          )}
+          {dashboardErrors && (
             <p role="alert" className="text-sm text-red-700">
-              Could not load dashboard data: {ordersError}
+              Could not load dashboard data: {dashboardErrors}
             </p>
           )}
 

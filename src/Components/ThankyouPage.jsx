@@ -1,70 +1,234 @@
-import React, { useState } from 'react';
+import { Home, CheckCircle2, Copy, Check, Trees, Download, Share2 } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
-import {
-  Home,
-  CheckCircle2,
-  Copy,
-  Check,
-  Trees,
-  Download,
-  Share2,
-} from 'lucide-react';
 import { useRouteId } from '../hooks/useRouteId';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '../lib/supaBaseClient';
+import { useRef, useState } from 'react';
+import { toBlob } from 'html-to-image';
+
+const formatCertificateDate = (value) => {
+  if (!value) return 'Unavailable';
+
+  const parsedDate = new Date(value);
+  if (Number.isNaN(parsedDate.getTime())) return String(value);
+
+  return parsedDate.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+};
 
 export default function ThankYouPage() {
+
   const location = useLocation();
   const routeId = useRouteId();
   const stateData = location.state || {};
-
-  const orderId = stateData.orderId || stateData.dbRecord?.id || 'Unavailable';
-  const fullName = stateData.fullName || 'Unavailable';
-  const plantInName = stateData.plantInName || 'Not specified';
-  const unionCouncil = stateData.unionCouncil || 'Unavailable';
-  const occasion = stateData.occasion || 'Not specified';
-  const date = stateData.date || 'Unavailable';
-  const selectedTrees = Array.isArray(stateData.selectedTrees)
-    ? stateData.selectedTrees
-    : [];
-
-  const treesSummary = selectedTrees
-    .map((t) => `${t.qty}× ${t.name}`)
-    .join(', ') || 'Unavailable';
-
+  const certificateRef = useRef(null);
+  const requestedOrderId = new URLSearchParams(location.search).get('order');
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
+  const [actionError, setActionError] = useState('');
   const [copied, setCopied] = useState(false);
-  const [downloadText, setDownloadText] = useState(
-    'Download Certificate (PDF/Image)'
-  );
-  const [whatsappText, setWhatsappText] = useState('Share on WhatsApp');
+  const hasRouteOrder = Boolean(stateData.orderId || stateData.dbRecord);
+
+  const orderQuery = useQuery({
+    queryKey: ['certificate-order', requestedOrderId],
+    enabled: Boolean(requestedOrderId && !hasRouteOrder),
+    retry: false,
+    gcTime: 0,
+    queryFn: async () => {
+      if (!requestedOrderId) {
+        throw new Error('A saved order ID is required to load this certificate.');
+      }
+
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError) throw userError;
+      if (!user) throw new Error('Sign in to view this certificate.');
+
+      const { data, error } = await supabase
+        .from('orders')
+        .select(
+          'id, order_code, full_name, plant_in_name, occasion, union_council, trees, created_at',
+        )
+        .eq('id', requestedOrderId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!data) {
+        throw new Error('This order was not found or you do not have access to it.');
+      }
+
+      return data;
+    },
+  });
+
+  const certificateOrder = stateData.dbRecord || orderQuery.data;
+  const orderLoading = orderQuery.isFetching;
+  const orderLoadError = orderQuery.error?.message || '';
+  const orderId =
+    stateData.orderId ||
+    certificateOrder?.order_code ||
+    certificateOrder?.id ||
+    'Unavailable';
+  const fullName =
+    stateData.fullName || certificateOrder?.full_name || 'Unavailable';
+  const plantInName =
+    stateData.plantInName || certificateOrder?.plant_in_name || 'Not specified';
+  const unionCouncil =
+    stateData.unionCouncil || certificateOrder?.union_council || 'Unavailable';
+  const occasion =
+    stateData.occasion || certificateOrder?.occasion || 'Not specified';
+  const date =
+    stateData.date || formatCertificateDate(certificateOrder?.created_at);
+  const selectedTrees =
+    Array.isArray(stateData.selectedTrees) && stateData.selectedTrees.length
+      ? stateData.selectedTrees
+      : Array.isArray(certificateOrder?.trees)
+        ? certificateOrder.trees
+        : [];
+  const treesSummary =
+    selectedTrees
+      .map((tree) => `${Number(tree.qty) || 0}× ${tree.name || 'Tree'}`)
+      .join(', ') || 'Unavailable';
+  const safeOrderCode =
+    orderId === 'Unavailable' ? 'certificate' : orderId.replace(/[^\w-]/g, '-');
+  const certificateReady = orderId !== 'Unavailable' && !orderLoading;
 
   const handleCopyOrderId = () => {
     if (orderId === 'Unavailable') return;
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(orderId).catch(() => {});
+      navigator.clipboard.writeText(orderId).catch((error) => {
+        console.error('Unable to copy order ID:', error);
+      });
     }
     setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    window.setTimeout(() => setCopied(false), 1800);
   };
 
-  const handleFeedback = (setter, tempText) => {
-    setter(tempText);
-    setTimeout(() => {
-      setter(
-        setter === setDownloadText
-          ? 'Download Certificate (PDF/Image)'
-          : 'Share on WhatsApp'
+  const createCertificateBlob = async () => {
+    if (!certificateRef.current) {
+      throw new Error('The certificate is not ready to export.');
+    }
+
+    const blob = await toBlob(certificateRef.current, {
+      cacheBust: true,
+      pixelRatio: 2,
+      backgroundColor: '#ffffff',
+    });
+
+    if (!blob) throw new Error('The certificate image could not be generated.');
+    return blob;
+  };
+
+  const downloadCertificateBlob = (blob) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Sabz-Civic-Certificate-${safeOrderCode}.png`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleDownloadCertificate = async () => {
+    setIsDownloading(true);
+    setActionError('');
+
+    try {
+      const blob = await createCertificateBlob();
+      downloadCertificateBlob(blob);
+    } catch (error) {
+      console.error('Unable to download certificate:', error);
+      setActionError('Could not generate the certificate. Please try again.');
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  const handleShareWhatsApp = async () => {
+    setIsSharing(true);
+    setActionError('');
+
+    const shareMessage = [
+      '*Certificate of Plantation — Sabz Civic*',
+      '',
+      `Planted in the name of: *${plantInName}*`,
+      `Pledged by: ${fullName} (${occasion})`,
+      `Trees: ${treesSummary}`,
+      `Union Council: ${unionCouncil}`,
+      `Order ID: ${orderId}`,
+      `Date: ${date}`,
+      '',
+      `Learn more: ${window.location.origin}`,
+    ].join('\n');
+    const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(shareMessage)}`;
+    let whatsappWindow = null;
+
+    try {
+      const fileShareSupported =
+        typeof File !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({
+          files: [new File([], 'certificate.png', { type: 'image/png' })],
+        });
+      if (!fileShareSupported) {
+        whatsappWindow = window.open('about:blank', '_blank');
+      }
+
+      const blob = await createCertificateBlob();
+      const file = fileShareSupported
+        ? new File([blob], `Sabz-Civic-${safeOrderCode}.png`, {
+            type: 'image/png',
+          })
+        : null;
+
+      if (file && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: 'Sabz Civic Plantation Certificate',
+            text: shareMessage,
+          });
+        } catch (error) {
+          if (error.name === 'AbortError') return;
+          throw error;
+        }
+        return;
+      }
+
+      downloadCertificateBlob(blob);
+      if (whatsappWindow && !whatsappWindow.closed) {
+        whatsappWindow.location.href = whatsappUrl;
+      } else {
+        window.location.assign(whatsappUrl);
+      }
+    } catch (error) {
+      if (whatsappWindow && !whatsappWindow.closed) whatsappWindow.close();
+      console.error('Unable to share certificate:', error);
+      setActionError(
+        'Could not open WhatsApp sharing. Download the certificate and try again.',
       );
-    }, 1800);
+    } finally {
+      setIsSharing(false);
+    }
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface antialiased">
-      {/* Top Completion Header & Progress Bar */}
       <header className="sticky top-0 z-30 bg-surface-lowest/95 backdrop-blur-sm border-b border-outline-variant">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex flex-col gap-2.5">
           <div className="flex items-center justify-between gap-3">
             <Link
               to={`/dashboard/${routeId}`}
-              aria-label="Back to homepage"
+              aria-label="Back to dashboard"
               className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-container-low text-on-surface-container hover:bg-primary-container transition-colors duration-150"
             >
               <Home className="w-5 h-5" aria-hidden="true" />
@@ -90,9 +254,7 @@ export default function ThankYouPage() {
         </div>
       </header>
 
-      {/* Main Responsive Content */}
       <main className="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex flex-col gap-8 sm:gap-10">
-        {/* Top Confirmation Banner */}
         <section className="rounded-2xl bg-primary-container text-on-primary-container p-6 sm:p-8 lg:p-10 flex flex-col items-center text-center gap-4 shadow-[0_4px_20px_rgba(0,0,0,0.04)]">
           <span className="w-14 h-14 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-md">
             <CheckCircle2 className="w-8 h-8" aria-hidden="true" />
@@ -108,12 +270,11 @@ export default function ThankYouPage() {
             </p>
           </div>
 
-          {/* Copyable Order ID Pill */}
           <button
             type="button"
             onClick={handleCopyOrderId}
             disabled={orderId === 'Unavailable'}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-surface-lowest text-primary border border-outline-variant hover:bg-surface-container-low transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary shadow-xs"
+            className="inline-flex items-center gap-2 hover:cursor-pointer px-4 py-2.5 rounded-full bg-surface-lowest text-primary border border-outline-variant hover:bg-surface-container-low transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary shadow-xs"
           >
             <span className="font-mono text-xs sm:text-sm font-semibold tabular-nums">
               {orderId}
@@ -129,16 +290,13 @@ export default function ThankYouPage() {
           </button>
         </section>
 
-        {/* Certificate Preview Card */}
         <article
+          ref={certificateRef}
           aria-label="Digital Certificate of Plantation"
           className="bg-surface-lowest rounded-2xl p-4 sm:p-6 shadow-[0_4px_20px_rgba(0,0,0,0.06)] border border-outline-variant/60"
         >
-          {/* Outer Botanical Border */}
           <div className="rounded-xl border-2 border-primary p-2 sm:p-3">
-            {/* Inner Botanical Frame */}
             <div className="rounded-lg border border-outline-variant bg-surface p-6 sm:p-8 lg:p-10 flex flex-col gap-6 sm:gap-8 text-center">
-              {/* Certificate Header */}
               <header className="flex flex-col items-center gap-3">
                 <div className="flex items-center gap-2.5">
                   <span className="w-9 h-9 rounded-lg bg-primary text-on-primary flex items-center justify-center shrink-0 shadow-xs">
@@ -154,7 +312,6 @@ export default function ThankYouPage() {
                 </span>
               </header>
 
-              {/* Recipient Dedication */}
               <div className="flex flex-col gap-2 py-4 border-y border-outline-variant">
                 <p className="font-label text-xs sm:text-sm text-on-surface-variant font-medium">
                   Planted in the name of
@@ -163,13 +320,14 @@ export default function ThankYouPage() {
                   {plantInName}
                 </h2>
                 <p className="font-body text-sm sm:text-base text-on-surface-variant">
-                  Pledged by{' <span className="font-semibold text-on-surface">'}
-                  {fullName}
-                  {'</span>'} • {occasion}
+                  Pledged by{' '}
+                  <span className="font-semibold text-on-surface">
+                    {fullName}
+                  </span>{' '}
+                  • {occasion}
                 </p>
               </div>
 
-              {/* Plantation Metadata Grid */}
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left bg-surface-lowest/60 p-4 sm:p-5 rounded-xl border border-outline-variant/50">
                 <div className="flex flex-col gap-1">
                   <dt className="font-label text-xs text-on-surface-variant">
@@ -205,14 +363,14 @@ export default function ThankYouPage() {
                 </div>
               </dl>
 
-              {/* Leader Photo & Signature Footer */}
               <footer className="pt-4 border-t border-outline-variant flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div className="flex items-center gap-3 text-left">
-                  <img
-                    src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80"
-                    alt="Tariq Mehmood"
-                    className="w-11 h-11 rounded-full object-cover border-2 border-primary/20 shrink-0 shadow-xs"
-                  />
+                  <span
+                    aria-hidden="true"
+                    className="w-11 h-11 rounded-full border-2 border-primary/20 bg-primary-container text-primary flex items-center justify-center font-label text-sm font-bold shrink-0 shadow-xs"
+                  >
+                    TM
+                  </span>
                   <div className="flex flex-col">
                     <span className="font-label text-sm font-bold text-on-surface">
                       Tariq Mehmood
@@ -223,7 +381,6 @@ export default function ThankYouPage() {
                   </div>
                 </div>
 
-                {/* Stylized Signature Mark */}
                 <svg
                   className="w-28 h-9 text-primary shrink-0"
                   viewBox="0 0 120 40"
@@ -250,36 +407,55 @@ export default function ThankYouPage() {
           </div>
         </article>
 
-        {/* Action Buttons */}
         <section className="flex flex-col sm:flex-row gap-3 sm:gap-4">
           <button
             type="button"
-            onClick={() => handleFeedback(setDownloadText, 'Certificate Ready!')}
-            className="flex-1 inline-flex items-center justify-center gap-2 min-h-[50px] px-6 py-3 rounded-xl bg-primary text-on-primary font-label text-sm sm:text-base font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary shadow-sm"
+            onClick={handleDownloadCertificate}
+            disabled={!certificateReady || isDownloading || isSharing}
+            className="flex-1 inline-flex items-center justify-center gap-2 hover:cursor-pointer min-h-12.5 px-6 py-3 rounded-xl bg-primary text-on-primary font-label text-sm sm:text-base font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline-2 focus-visible:outline-primary shadow-sm"
           >
             <Download className="w-5 h-5" aria-hidden="true" />
-            <span>{downloadText}</span>
+            <span>
+              {isDownloading ? 'Generating certificate...' : 'Download Certificate (PNG)'}
+            </span>
           </button>
 
           <button
             type="button"
-            onClick={() =>
-              handleFeedback(setWhatsappText, 'Opening WhatsApp Share...')
-            }
-            className="flex-1 inline-flex items-center justify-center gap-2 min-h-[50px] px-6 py-3 rounded-xl bg-primary-hover text-on-primary-hover font-label text-sm sm:text-base font-semibold hover:bg-primary active:scale-[0.99] transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary shadow-sm"
+            onClick={handleShareWhatsApp}
+            disabled={!certificateReady || isDownloading || isSharing}
+            className="flex-1 inline-flex items-center justify-center gap-2 min-h-12.5 hover:cursor-pointer px-6 py-3 rounded-xl bg-primary-hover text-on-primary-hover font-label text-sm sm:text-base font-semibold hover:bg-primary active:scale-[0.99] transition-all duration-150 focus-visible:outline-2 focus-visible:outline-primary shadow-sm"
           >
             <Share2 className="w-5 h-5" aria-hidden="true" />
-            <span>{whatsappText}</span>
+            <span>{isSharing ? 'Preparing WhatsApp...' : 'Share on WhatsApp'}</span>
           </button>
         </section>
+        {orderLoading && (
+          <p role="status" className="text-center text-sm text-on-surface-variant">
+            Loading your saved certificate...
+          </p>
+        )}
+        {orderLoadError && (
+          <p role="alert" className="text-center text-sm text-red-700">
+            {orderLoadError}
+          </p>
+        )}
+        {actionError && (
+          <p role="alert" className="text-center text-sm text-red-700">
+            {actionError}
+          </p>
+        )}
+        <p className="text-center text-xs text-on-surface-variant">
+          On phones, choose WhatsApp from the share sheet to send the certificate
+          image. On other browsers, the image downloads and WhatsApp opens with
+          the details so you can attach the downloaded certificate.
+        </p>
 
-        {/* Secondary Navigation to Dashboard */}
         <div className="pt-2">
           <Link
             to={`/dashboard/${routeId}`}
-            className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-surface-lowest border border-outline-variant text-primary hover:bg-primary-container font-label text-sm sm:text-base font-semibold transition-colors duration-150"
+            className="w-full inline-flex items-center hover:cursor-pointer justify-center gap-2 min-h-12 px-6 py-3 rounded-xl bg-surface-lowest border border-outline-variant text-primary hover:bg-primary-container font-label text-sm sm:text-base font-semibold transition-colors duration-150"
           >
-            {/* <Forest className="w-5 h-5" aria-hidden="true" /> */}
             <span>View My Trees</span>
           </Link>
         </div>

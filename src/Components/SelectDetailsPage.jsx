@@ -1,77 +1,108 @@
-import React, { useState } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Trees,
-  User,
-  Phone,
-  Heart,
-  Calendar,
-  MessageSquare,
-  ShieldCheck,
-  CheckCircle2,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Trees, User, Phone, Heart, Calendar, MessageSquare, ShieldCheck } from "lucide-react";
+import { Link, useNavigate, useLocation } from "react-router";
+import { useRouteId } from "../hooks/useRouteId";
+import { createOrder } from "../lib/createOrder";
+import { useForm } from "react-hook-form";
+import { useDispatch, useSelector } from "react-redux";
+import { clearCart } from "../store/cartSlice";
+import { useState } from "react";
 
 export default function SelectDetailsPage() {
-  const navigate = useNavigate();
+
+  const routeId = useRouteId();
   const location = useLocation();
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
+  const cartItems = useSelector((state) => state.cart.items);
 
-  // Pull forwarded state from previous step (SelectTree / SelectArea)
   const stateData = location.state || {};
-  const selectedArea = stateData.unionCouncil || 'UC-14 Gulberg III';
-  const selectedTrees = stateData.selectedTrees || [
-    { name: 'Neem', qty: 1, price: 0 },
-    { name: 'Mango', qty: 1, price: 300 },
-  ];
-  const totalPrice = stateData.totalPrice ?? 300;
-  const isFreeOrder = totalPrice === 0;
+  const selectedArea = stateData.unionCouncil || "";
+  const sourceTrees =
+    Array.isArray(stateData.selectedTrees) && stateData.selectedTrees.length > 0
+      ? stateData.selectedTrees
+      : cartItems;
+  const selectedTrees = sourceTrees.map((tree) => ({
+    ...tree,
+    qty: Number(tree.qty) || 0,
+    price: Number(tree.price) || 0,
+  }));
+  const stateTotalPrice = Number(stateData.totalPrice);
+  const totalPrice =
+    stateData.totalPrice !== undefined &&
+    stateData.totalPrice !== null &&
+    Number.isFinite(stateTotalPrice)
+      ? stateTotalPrice
+      : selectedTrees.reduce((total, tree) => total + tree.qty * tree.price, 0);
+  const hasOrderData =
+    Boolean(selectedArea) &&
+    selectedTrees.some((tree) => tree.qty > 0) &&
+    Number.isFinite(totalPrice) &&
+    totalPrice >= 0;
+  const isFreeOrder = hasOrderData && totalPrice === 0;
 
-  // Form state
-  const [formData, setFormData] = useState({
-    fullName: 'Ayesha Khan',
-    phone: '',
-    plantInName: '',
-    occasion: 'sadaqah',
-    message: '',
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting, isValid },
+  } = useForm({
+    mode: 'onChange',
+    defaultValues: {
+      fullName: stateData.fullName || "",
+      phone: stateData.phone || "",
+      plantInName: "",
+      occasion: "sadaqah",
+      message: "",
+    },
   });
+  const [submitError, setSubmitError] = useState("");
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
+  const onSubmit = async (formData) => {
+    setSubmitError("");
 
     const orderPayload = {
       ...stateData,
       ...formData,
-      orderId: 'TREE-2026-' + Math.floor(10000 + Math.random() * 90000),
-      date: new Date().toLocaleDateString('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
+      unionCouncil: selectedArea,
+      selectedTrees,
+      totalPrice,
+      orderId: "TREE-2026-" + Math.floor(10000 + Math.random() * 90000),
+      date: new Date().toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
       }),
     };
 
+    if (!hasOrderData) {
+      setSubmitError("Your tree or area selection is missing. Return to your cart and choose an area.");
+      return;
+    }
+
     if (isFreeOrder) {
-      // Free trees skip payment and go straight to thank-you[cite: 1]
-      navigate('/thank-you', { state: orderPayload });
+      const { data, error } = await createOrder(orderPayload);
+
+      if (error) {
+        console.error("Free tree order failed:", error.message);
+        setSubmitError(error.message);
+        return;
+      }
+
+      dispatch(clearCart());
+      navigate(`/thankyou/${routeId}`, {
+        state: { ...orderPayload, dbRecord: data },
+      });
     } else {
-      // Paid trees go to payment gateway[cite: 1]
-      navigate('/donate/payment', { state: orderPayload });
+      navigate(`/process-payment/${routeId}`, { state: orderPayload });
     }
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface antialiased">
-      {/* Task Flow Header + Progress Bar */}
       <header className="sticky top-0 z-30 bg-surface-lowest/95 backdrop-blur-sm border-b border-outline-variant">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 flex flex-col gap-2.5">
           <div className="flex items-center justify-between gap-3">
             <Link
-              to="/donate/tree"
+              to={`/select-area/${routeId}`}
               aria-label="Back to tree selection"
               className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-container-low text-on-surface-container hover:bg-primary-container transition-colors duration-150"
             >
@@ -92,7 +123,6 @@ export default function SelectDetailsPage() {
             <span className="w-10" aria-hidden="true" />
           </div>
 
-          {/* Progress Bar (75% for Step 3 of 4) */}
           <div
             className="w-full h-1.5 rounded-full bg-surface-container-low overflow-hidden"
             role="progressbar"
@@ -106,22 +136,17 @@ export default function SelectDetailsPage() {
         </div>
       </header>
 
-      {/* Main Responsive Content */}
       <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10 lg:pt-12 pb-32 sm:pb-16 flex flex-col gap-6 sm:gap-8">
-        {/* Heading */}
         <section className="flex flex-col gap-2">
           <h1 className="font-headline text-2xl sm:text-3xl lg:text-4xl font-extrabold text-primary text-balance">
             Your details
           </h1>
           <p className="font-body text-sm sm:text-base text-on-surface-variant text-pretty max-w-2xl">
-            We&#39;ll send your digital certificate and order ID to your WhatsApp
-            and email[cite: 1].
+            We&#39;ll send your digital certificate and order ID to your Email.
           </p>
         </section>
 
-        {/* Responsive Layout: Single Form on Mobile -> Split Grid on Laptop/Desktop */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-          {/* Left Column: Order Summary Card (Desktop Only) */}
           <aside className="hidden lg:flex lg:col-span-5 bg-primary-container text-on-primary-container rounded-2xl p-6 sm:p-7 flex-col gap-5 border border-primary/20 sticky top-28">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-lowest text-primary font-label text-xs font-semibold shadow-xs">
@@ -129,7 +154,7 @@ export default function SelectDetailsPage() {
                 <span>Pledge Summary</span>
               </span>
               <span className="font-label text-xs font-semibold text-primary tabular-nums">
-                {selectedArea}
+                {selectedArea || "Select a planting area"}
               </span>
             </div>
 
@@ -148,7 +173,7 @@ export default function SelectDetailsPage() {
                     </span>
                     <span className="font-label font-semibold text-primary tabular-nums">
                       {item.price === 0
-                        ? 'FREE'
+                        ? "FREE"
                         : `PKR ${item.price * item.qty}`}
                     </span>
                   </li>
@@ -161,26 +186,34 @@ export default function SelectDetailsPage() {
                 Total Contribution
               </span>
               <span className="font-display text-lg font-extrabold text-primary tabular-nums">
-                {totalPrice === 0
-                  ? 'FREE'
-                  : `PKR ${totalPrice.toLocaleString('en-US')}`}
+                {!hasOrderData
+                  ? "Choose trees and a planting area"
+                  : totalPrice === 0
+                    ? "FREE"
+                    : `PKR ${totalPrice.toLocaleString("en-US")}`}
               </span>
             </div>
 
             <div className="flex items-center gap-2 pt-1 font-body text-xs text-on-primary-container">
-              <ShieldCheck className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+              <ShieldCheck
+                className="w-4 h-4 text-primary shrink-0"
+                aria-hidden="true"
+              />
               <span>Verified local Union Council plantation drive.</span>
             </div>
           </aside>
 
-          {/* Right Column: Clean White Card Form */}
           <div className="lg:col-span-7 bg-surface-lowest rounded-2xl p-6 sm:p-8 lg:p-10 shadow-[0_4px_20px_rgba(0,0,0,0.05)] border border-outline-variant/60">
             <form
               id="details-form"
-              onSubmit={handleSubmit}
+              onSubmit={handleSubmit(onSubmit)}
               className="flex flex-col gap-5 sm:gap-6"
             >
-              {/* Full Name */}
+              {!hasOrderData && (
+                <p role="alert" className="text-sm text-red-700">
+                  Your order selection is missing. Return to the cart, choose trees and an area, then continue.
+                </p>
+              )}
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <label
@@ -190,7 +223,7 @@ export default function SelectDetailsPage() {
                     Full Name
                   </label>
                   <span className="px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container font-label text-xs font-medium">
-                    Auto-filled
+                    Required
                   </span>
                 </div>
                 <div className="relative">
@@ -202,15 +235,34 @@ export default function SelectDetailsPage() {
                     name="fullName"
                     type="text"
                     autoComplete="name"
-                    required
-                    value={formData.fullName}
-                    onChange={handleChange}
-                    className="w-full min-h-[48px] pl-10 pr-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                    placeholder="Your full name"
+                    aria-invalid={Boolean(errors.fullName)}
+                    aria-describedby={
+                      errors.fullName ? "full-name-error" : undefined
+                    }
+                    {...register("fullName", {
+                      required: "Enter your full name.",
+                      minLength: {
+                        value: 2,
+                        message: "Name must be at least 2 characters.",
+                      },
+                      validate: (value) =>
+                        value.trim().length > 0 || "Enter a valid name.",
+                    })}
+                    className="w-full min-h-12 pl-10 pr-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
                   />
                 </div>
+                {errors.fullName && (
+                  <p
+                    id="full-name-error"
+                    role="alert"
+                    className="text-xs text-red-700"
+                  >
+                    {errors.fullName.message}
+                  </p>
+                )}
               </div>
 
-              {/* Phone Number (WhatsApp) */}
               <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="phone-whatsapp"
@@ -227,16 +279,33 @@ export default function SelectDetailsPage() {
                     name="phone"
                     type="tel"
                     autoComplete="tel"
-                    required
-                    value={formData.phone}
-                    onChange={handleChange}
+                    aria-invalid={Boolean(errors.phone)}
+                    aria-describedby={errors.phone ? "phone-error" : undefined}
+                    {...register("phone", {
+                      required: "Enter your WhatsApp phone number.",
+                      validate: (value) => {
+                        const digits = value.replace(/\D/g, "");
+                        return (
+                          (digits.length >= 10 && digits.length <= 15) ||
+                          "Enter a valid phone number."
+                        );
+                      },
+                    })}
                     placeholder="+92 300 1234567"
-                    className="w-full min-h-[48px] pl-10 pr-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm tabular-nums placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                    className="w-full min-h-12 pl-10 pr-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm tabular-nums placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
                   />
                 </div>
+                {errors.phone && (
+                  <p
+                    id="phone-error"
+                    role="alert"
+                    className="text-xs text-red-700"
+                  >
+                    {errors.phone.message}
+                  </p>
+                )}
               </div>
 
-              {/* Plant in the name of */}
               <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="plant-in-name"
@@ -250,20 +319,35 @@ export default function SelectDetailsPage() {
                   </span>
                   <input
                     id="plant-in-name"
-                    name="plantInName"
                     type="text"
-                    value={formData.plantInName}
-                    onChange={handleChange}
+                    aria-invalid={Boolean(errors.plantInName)}
+                    aria-describedby={
+                      errors.plantInName ? "plant-in-name-error" : undefined
+                    }
+                    {...register("plantInName", {
+                      maxLength: {
+                        value: 100,
+                        message: "Keep this name under 100 characters.",
+                      },
+                    })}
                     placeholder="e.g., Haji Abdul Sattar"
-                    className="w-full min-h-[48px] pl-10 pr-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                    className="w-full min-h-12 pl-10 pr-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
                   />
                 </div>
                 <p className="font-label text-xs text-on-surface-variant">
                   e.g., In memory of a loved one, or for your child[cite: 1]
                 </p>
+                {errors.plantInName && (
+                  <p
+                    id="plant-in-name-error"
+                    role="alert"
+                    className="text-xs text-red-700"
+                  >
+                    {errors.plantInName.message}
+                  </p>
+                )}
               </div>
 
-              {/* Occasion Dropdown */}
               <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="occasion-select"
@@ -277,10 +361,8 @@ export default function SelectDetailsPage() {
                   </span>
                   <select
                     id="occasion-select"
-                    name="occasion"
-                    value={formData.occasion}
-                    onChange={handleChange}
-                    className="w-full min-h-[48px] pl-10 pr-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                    {...register("occasion")}
+                    className="w-full min-h-12 pl-10 pr-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
                   >
                     <option value="">Select an occasion (optional)</option>
                     <option value="birthday">Birthday</option>
@@ -292,7 +374,6 @@ export default function SelectDetailsPage() {
                 </div>
               </div>
 
-              {/* Optional Personal Message */}
               <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="personal-message"
@@ -306,46 +387,76 @@ export default function SelectDetailsPage() {
                   </span>
                   <textarea
                     id="personal-message"
-                    name="message"
                     rows={3}
-                    value={formData.message}
-                    onChange={handleChange}
+                    aria-invalid={Boolean(errors.message)}
+                    aria-describedby={
+                      errors.message ? "message-error" : undefined
+                    }
+                    {...register("message", {
+                      maxLength: {
+                        value: 500,
+                        message: "Keep your message under 500 characters.",
+                      },
+                    })}
                     placeholder="May this tree bring shade and blessings to our neighbourhood."
                     className="w-full pl-10 pr-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors resize-none"
                   />
                 </div>
+                {errors.message && (
+                  <p
+                    id="message-error"
+                    role="alert"
+                    className="text-xs text-red-700"
+                  >
+                    {errors.message.message}
+                  </p>
+                )}
               </div>
 
-              {/* Desktop/Tablet Inline Submit Button */}
+              {submitError && (
+                <p role="alert" className="text-sm text-red-700">
+                  {submitError}
+                </p>
+              )}
+
               <div className="hidden sm:block pt-2">
-                <Link
-                  to={`/process-payment`}
-                  className="w-full inline-flex items-center justify-center gap-2 min-h-[52px] px-6 py-3 rounded-xl bg-primary text-on-primary font-label text-base font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.08)]"
+                <button
+                  type="submit"
+                  disabled={!hasOrderData || !isValid || isSubmitting}
+                  className="w-full inline-flex cursor-pointer items-center justify-center gap-2 min-h-13 px-6 py-3 rounded-xl bg-primary text-on-primary font-label text-base font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.08)] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <span>
-                    {isFreeOrder ? 'Complete Free Pledge' : 'Proceed to Payment'}
+                    {isSubmitting
+                      ? "Saving pledge..."
+                      : isFreeOrder
+                        ? "Complete Free Pledge"
+                        : "Proceed to Payment"}
                   </span>
                   <ArrowRight className="w-5 h-5" aria-hidden="true" />
-                </Link>
+                </button>
               </div>
             </form>
           </div>
         </div>
       </main>
 
-      {/* Sticky Bottom CTA Bar (Mobile Only — Desktop/Tablet uses inline button) */}
       <footer className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-surface-lowest/95 backdrop-blur-sm border-t border-outline-variant">
         <div className="px-4 py-3">
-          <Link
-            to={`/process-payment`}
+          <button
+            type="submit"
             form="details-form"
-            className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-primary text-on-primary font-label text-[15px] font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.08)]"
+            disabled={!hasOrderData || !isValid || isSubmitting}
+            className="w-full inline-flex cursor-pointer items-center justify-center gap-2 min-h-12 px-6 py-3 rounded-xl bg-primary text-on-primary font-label text-[15px] font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.08)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <span>
-              {isFreeOrder ? 'Complete Free Pledge' : 'Proceed to Payment'}
+              {isSubmitting
+                ? "Saving pledge..."
+                : isFreeOrder
+                  ? "Complete Free Pledge"
+                  : "Proceed to Payment"}
             </span>
             <ArrowRight className="w-5 h-5" aria-hidden="true" />
-          </Link>
+          </button>
         </div>
       </footer>
     </div>

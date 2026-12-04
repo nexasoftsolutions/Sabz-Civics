@@ -1,48 +1,38 @@
-import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { Link } from 'react-router';
-import { useForm } from 'react-hook-form';
-import {
-  ArrowLeft,
-  CheckCircle2,
-  Clock3,
-  Leaf,
-  MapPin,
-  Minus,
-  Plus,
-  Trees,
-} from 'lucide-react';
-import Footer from './Footer';
-import { supabase } from '../lib/supaBaseClient';
+import { ArrowLeft, CheckCircle2, Clock3, Leaf, MapPin, Minus, Plus, Trees } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { supabase } from "../lib/supaBaseClient";
+import { useForm } from "react-hook-form";
+import { Link } from "react-router";
+import { useState } from "react";
+import Footer from "./Footer";
 
 const faqs = [
   {
-    question: 'Who can volunteer with Sabz Civic?',
+    question: "Who can volunteer with Sabz Civic?",
     answer:
-      'Anyone who cares about greener neighbourhoods can apply. You do not need previous planting experience.',
+      "Anyone who cares about greener neighbourhoods can apply. You do not need previous planting experience.",
   },
   {
-    question: 'What kind of volunteer work can I do?',
+    question: "What kind of volunteer work can I do?",
     answer:
-      'You can help with tree planting, community outreach, nursery support, event coordination, or communications.',
+      "You can help with tree planting, community outreach, nursery support, event coordination, or communications.",
   },
   {
-    question: 'How much time do I need to give?',
+    question: "How much time do I need to give?",
     answer:
-      'You can tell us whether weekdays, weekends, occasional events, or a flexible schedule works best for you.',
+      "You can tell us whether weekdays, weekends, occasional events, or a flexible schedule works best for you.",
   },
   {
-    question: 'What happens after I apply?',
+    question: "What happens after I apply?",
     answer:
-      'Our team will review your application and contact you using the email or phone number you provide.',
+      "Our team will review your application and contact you using the email or phone number you provide.",
   },
 ];
 
-const inputClassName =
-  'w-full rounded-xl border border-outline-variant bg-surface px-4 py-3 text-sm text-on-surface placeholder:text-outline focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary';
+const inputClassName = "w-full rounded-xl border border-outline-variant bg-surface px-4 py-3 text-sm text-on-surface placeholder:text-outline focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary";
 
 export default function VolunteerPage() {
-  const [successMessage, setSuccessMessage] = useState('');
+  const [successMessage, setSuccessMessage] = useState("");
 
   const {
     register,
@@ -50,15 +40,15 @@ export default function VolunteerPage() {
     reset,
     formState: { errors },
   } = useForm({
-    mode: 'onChange',
+    mode: "onChange",
     defaultValues: {
-      full_name: '',
-      email: '',
-      phone: '',
-      city: '',
-      interest_area: '',
-      availability: '',
-      motivation: '',
+      full_name: "",
+      email: "",
+      phone: "",
+      city: "",
+      interest_area: "",
+      availability: "",
+      motivation: "",
       contact_consent: false,
     },
   });
@@ -66,7 +56,7 @@ export default function VolunteerPage() {
   const applicationMutation = useMutation({
     mutationFn: async (application) => {
       const { error } = await supabase
-        .from('volunteer_applications')
+        .from("volunteer_applications")
         .insert(application);
 
       if (error) throw error;
@@ -74,13 +64,13 @@ export default function VolunteerPage() {
     onSuccess: () => {
       reset();
       setSuccessMessage(
-        'Thank you for applying. The Sabz Civic team will be in touch.',
+        "Thank you for applying. The Sabz Civic team will be in touch.",
       );
     },
   });
 
   const onSubmit = (values) => {
-    setSuccessMessage('');
+    setSuccessMessage("");
     applicationMutation.mutate({
       ...values,
       full_name: values.full_name.trim(),
@@ -133,23 +123,26 @@ export default function VolunteerPage() {
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-surface-lowest px-6 py-3 font-semibold text-primary transition-colors hover:bg-primary-container"
             >
               Apply to volunteer
-              <ArrowLeft
-                className="h-4 w-4 rotate-180"
-                aria-hidden="true"
-              />
+              <ArrowLeft className="h-4 w-4 rotate-180" aria-hidden="true" />
             </a>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <article className="rounded-2xl bg-on-primary/10 p-5">
-              <MapPin className="mb-4 h-6 w-6 text-secondary" aria-hidden="true" />
+              <MapPin
+                className="mb-4 h-6 w-6 text-secondary"
+                aria-hidden="true"
+              />
               <h2 className="mb-2 font-semibold">Local impact</h2>
               <p className="text-sm leading-relaxed text-primary-container">
                 Support planting and outreach in your own city and community.
               </p>
             </article>
             <article className="rounded-2xl bg-on-primary/10 p-5 sm:mt-8">
-              <Clock3 className="mb-4 h-6 w-6 text-secondary" aria-hidden="true" />
+              <Clock3
+                className="mb-4 h-6 w-6 text-secondary"
+                aria-hidden="true"
+              />
               <h2 className="mb-2 font-semibold">Flexible ways to help</h2>
               <p className="text-sm leading-relaxed text-primary-container">
                 Choose an area of interest and availability that works for you.
@@ -181,21 +174,24 @@ export default function VolunteerPage() {
           >
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="volunteer-name" className="text-sm font-semibold">
+                <label
+                  htmlFor="volunteer-name"
+                  className="text-sm font-semibold"
+                >
                   Full name *
                 </label>
                 <input
                   id="volunteer-name"
                   autoComplete="name"
-                  {...register('full_name', {
-                    required: 'Enter your name.',
+                  {...register("full_name", {
+                    required: "Enter your name.",
                     minLength: {
                       value: 2,
-                      message: 'Name must be at least 2 characters.',
+                      message: "Name must be at least 2 characters.",
                     },
                     maxLength: {
                       value: 120,
-                      message: 'Name must be 120 characters or fewer.',
+                      message: "Name must be 120 characters or fewer.",
                     },
                   })}
                   className={inputClassName}
@@ -210,22 +206,25 @@ export default function VolunteerPage() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="volunteer-email" className="text-sm font-semibold">
+                <label
+                  htmlFor="volunteer-email"
+                  className="text-sm font-semibold"
+                >
                   Email address *
                 </label>
                 <input
                   id="volunteer-email"
                   type="email"
                   autoComplete="email"
-                  {...register('email', {
-                    required: 'Enter your email address.',
+                  {...register("email", {
+                    required: "Enter your email address.",
                     pattern: {
                       value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-                      message: 'Enter a valid email address.',
+                      message: "Enter a valid email address.",
                     },
                     maxLength: {
                       value: 320,
-                      message: 'Email address is too long.',
+                      message: "Email address is too long.",
                     },
                   })}
                   className={inputClassName}
@@ -240,18 +239,21 @@ export default function VolunteerPage() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="volunteer-phone" className="text-sm font-semibold">
+                <label
+                  htmlFor="volunteer-phone"
+                  className="text-sm font-semibold"
+                >
                   Phone number *
                 </label>
                 <input
                   id="volunteer-phone"
                   type="tel"
                   autoComplete="tel"
-                  {...register('phone', {
-                    required: 'Enter your phone number.',
+                  {...register("phone", {
+                    required: "Enter your phone number.",
                     pattern: {
                       value: /^[+()\d\s.-]{7,32}$/,
-                      message: 'Enter a valid phone number.',
+                      message: "Enter a valid phone number.",
                     },
                   })}
                   className={inputClassName}
@@ -266,21 +268,24 @@ export default function VolunteerPage() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="volunteer-city" className="text-sm font-semibold">
+                <label
+                  htmlFor="volunteer-city"
+                  className="text-sm font-semibold"
+                >
                   City or district *
                 </label>
                 <input
                   id="volunteer-city"
                   autoComplete="address-level2"
-                  {...register('city', {
-                    required: 'Enter your city or district.',
+                  {...register("city", {
+                    required: "Enter your city or district.",
                     minLength: {
                       value: 2,
-                      message: 'Enter at least 2 characters.',
+                      message: "Enter at least 2 characters.",
                     },
                     maxLength: {
                       value: 120,
-                      message: 'Use 120 characters or fewer.',
+                      message: "Use 120 characters or fewer.",
                     },
                   })}
                   className={inputClassName}
@@ -295,13 +300,16 @@ export default function VolunteerPage() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="volunteer-interest" className="text-sm font-semibold">
+                <label
+                  htmlFor="volunteer-interest"
+                  className="text-sm font-semibold"
+                >
                   How would you like to help? *
                 </label>
                 <select
                   id="volunteer-interest"
-                  {...register('interest_area', {
-                    required: 'Choose an area of interest.',
+                  {...register("interest_area", {
+                    required: "Choose an area of interest.",
                   })}
                   className={inputClassName}
                   aria-invalid={Boolean(errors.interest_area)}
@@ -322,13 +330,16 @@ export default function VolunteerPage() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="volunteer-availability" className="text-sm font-semibold">
+                <label
+                  htmlFor="volunteer-availability"
+                  className="text-sm font-semibold"
+                >
                   Availability *
                 </label>
                 <select
                   id="volunteer-availability"
-                  {...register('availability', {
-                    required: 'Choose your availability.',
+                  {...register("availability", {
+                    required: "Choose your availability.",
                   })}
                   className={inputClassName}
                   aria-invalid={Boolean(errors.availability)}
@@ -348,16 +359,19 @@ export default function VolunteerPage() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="volunteer-motivation" className="text-sm font-semibold">
+              <label
+                htmlFor="volunteer-motivation"
+                className="text-sm font-semibold"
+              >
                 Why would you like to volunteer? (optional)
               </label>
               <textarea
                 id="volunteer-motivation"
                 rows={4}
-                {...register('motivation', {
+                {...register("motivation", {
                   maxLength: {
                     value: 2000,
-                    message: 'Use 2,000 characters or fewer.',
+                    message: "Use 2,000 characters or fewer.",
                   },
                 })}
                 className={`${inputClassName} resize-y`}
@@ -375,8 +389,9 @@ export default function VolunteerPage() {
               <label className="flex items-start gap-3 text-sm leading-relaxed text-on-surface-variant">
                 <input
                   type="checkbox"
-                  {...register('contact_consent', {
-                    required: 'Please agree to be contacted about your application.',
+                  {...register("contact_consent", {
+                    required:
+                      "Please agree to be contacted about your application.",
                   })}
                   className="mt-1 h-4 w-4 accent-primary"
                 />
@@ -394,7 +409,8 @@ export default function VolunteerPage() {
 
             {applicationMutation.error && (
               <p className="text-sm text-red-600" role="alert">
-                We couldn’t submit your application: {applicationMutation.error.message}
+                We couldn’t submit your application:{" "}
+                {applicationMutation.error.message}
               </p>
             )}
             {successMessage && (
@@ -402,7 +418,10 @@ export default function VolunteerPage() {
                 className="flex items-start gap-2 rounded-xl bg-primary-container p-4 text-sm font-medium text-primary"
                 role="status"
               >
-                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                <CheckCircle2
+                  className="mt-0.5 h-5 w-5 shrink-0"
+                  aria-hidden="true"
+                />
                 {successMessage}
               </p>
             )}
@@ -413,8 +432,8 @@ export default function VolunteerPage() {
               className="inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-6 py-3 font-semibold text-on-primary transition-colors hover:cursor-pointer hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
             >
               {applicationMutation.isPending
-                ? 'Submitting...'
-                : 'Submit volunteer application'}
+                ? "Submitting..."
+                : "Submit volunteer application"}
             </button>
             <p className="text-xs leading-relaxed text-on-surface-variant">
               Your contact details will only be used to follow up about this

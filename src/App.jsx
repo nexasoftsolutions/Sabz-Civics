@@ -40,13 +40,13 @@ const App = () => {
         <Route path="/auth/signup/:id" element={<SignUp/>} />
         <Route path="/auth/forgot-password/:id" element={<ForgotPassword/>} />
 
-        <Route path="/dashboard" element={<Dashboard/>} />
+        <Route path="/dashboard/:id" element={<Dashboard/>} />
         <Route path="/donate-tree/:id" element={<TreesProducts/>} />
-        <Route path="/add-to-cart" element={<CartPage/>} />
-        <Route path="/select-area" element={<SelectAreaPage/>} />
-        <Route path="/select-details" element={<SelectDetailsPage/>} />
-        <Route path="/process-payment" element={<PaymentPage/>} />
-        <Route path="/thankyou" element={<ThankYouPage/>} />
+        <Route path="/add-to-cart/:id" element={<CartPage/>} />
+        <Route path="/select-area/:id" element={<SelectAreaPage/>} />
+        <Route path="/select-details/:id" element={<SelectDetailsPage/>} />
+        <Route path="/process-payment/:id" element={<PaymentPage/>} />
+        <Route path="/thankyou/:id" element={<ThankYouPage/>} />
 
       </Routes>
     </>

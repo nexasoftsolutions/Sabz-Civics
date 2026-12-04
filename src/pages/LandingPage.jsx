@@ -1,5 +1,6 @@
 import { Trees, User, Sun, BadgeCheck, MapPin, Sprout, Award, Plus, Minus, ArrowRight, ArrowLeft } from 'lucide-react';
 import { supabase  } from '../lib/supaBaseClient';
+import { useRouteId } from '../hooks/useRouteId';
 import { useState, useEffect } from 'react';
 import Footer from '../Components/Footer';
 import { Link } from 'react-router';
@@ -118,7 +119,7 @@ export default function HomePage() {
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
   const [ucCount, setUcCount] = useState(0);
   const [lang, setLang] = useState('en');
-  const [id] = useState(() => crypto.randomUUID());
+  const id = useRouteId();
 
   const t = TRANSLATIONS[lang];
   const isUrdu = lang === 'ur';

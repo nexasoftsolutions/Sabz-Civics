@@ -4,13 +4,14 @@ import { useState, useRef, useEffect } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { supabase } from '../lib/supaBaseClient';
+import { useRouteId } from '../hooks/useRouteId';
 
 
 export default function ForgotPassword() {
   
   const OTP_LENGTH = 8;
+  const id = useRouteId();
   const navigate = useNavigate();
-  const [id] = useState(() => crypto.randomUUID());
 
   const [isResetSuccess, setIsResetSuccess] = useState(false);
   const [isOtpVerified, setIsOtpVerified] = useState(false);

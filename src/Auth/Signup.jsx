@@ -2,16 +2,17 @@ import { Trees, Eye, EyeOff, ArrowLeft, ShieldCheck, Award, Sparkles } from "luc
 import { useMutation } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
 import { supabase } from "../lib/supaBaseClient";
+import { useRouteId } from "../hooks/useRouteId";
 import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 import { useState } from "react";
 
 export default function SignUp() {
 
+  const id = useRouteId();
   const navigate = useNavigate();
 
   const [showPassword, setShowPassword] = useState(false);
-  const [id] = useState(() => crypto.randomUUID());
   const [authError, setAuthError] = useState("");
 
   const {
@@ -32,7 +33,7 @@ export default function SignUp() {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: `${window.location.origin}/dashboard`,
+        redirectTo: `${window.location.origin}/dashboard/${id}`,
       },
     });
 
@@ -47,7 +48,7 @@ export default function SignUp() {
         email,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/login/verified`,
+          emailRedirectTo: `${window.location.origin}/auth/login/${id}`,
           data: { full_name: name },
         },
       });

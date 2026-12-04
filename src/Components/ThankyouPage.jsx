@@ -9,32 +9,26 @@ import {
   Download,
   Share2,
 } from 'lucide-react';
+import { useRouteId } from '../hooks/useRouteId';
 
 export default function ThankYouPage() {
   const location = useLocation();
+  const routeId = useRouteId();
   const stateData = location.state || {};
 
-  const orderId = stateData.orderId || 'TREE-2026-00451';
-  const fullName = stateData.fullName || 'Ayesha Khan';
-  const plantInName = stateData.plantInName || 'Haji Abdul Sattar';
-  const unionCouncil = stateData.unionCouncil || 'UC-14 Gulberg III';
-  const occasion = stateData.occasion || 'General Sadaqah';
-  const date =
-    stateData.date ||
-    new Date().toLocaleDateString('en-GB', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    });
-
-  const selectedTrees = stateData.selectedTrees || [
-    { name: 'Neem', qty: 1 },
-    { name: 'Mango', qty: 1 },
-  ];
+  const orderId = stateData.orderId || stateData.dbRecord?.id || 'Unavailable';
+  const fullName = stateData.fullName || 'Unavailable';
+  const plantInName = stateData.plantInName || 'Not specified';
+  const unionCouncil = stateData.unionCouncil || 'Unavailable';
+  const occasion = stateData.occasion || 'Not specified';
+  const date = stateData.date || 'Unavailable';
+  const selectedTrees = Array.isArray(stateData.selectedTrees)
+    ? stateData.selectedTrees
+    : [];
 
   const treesSummary = selectedTrees
     .map((t) => `${t.qty}× ${t.name}`)
-    .join(', ');
+    .join(', ') || 'Unavailable';
 
   const [copied, setCopied] = useState(false);
   const [downloadText, setDownloadText] = useState(
@@ -43,6 +37,7 @@ export default function ThankYouPage() {
   const [whatsappText, setWhatsappText] = useState('Share on WhatsApp');
 
   const handleCopyOrderId = () => {
+    if (orderId === 'Unavailable') return;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(orderId).catch(() => {});
     }
@@ -68,7 +63,7 @@ export default function ThankYouPage() {
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex flex-col gap-2.5">
           <div className="flex items-center justify-between gap-3">
             <Link
-              to="/dashboard"
+              to={`/dashboard/${routeId}`}
               aria-label="Back to homepage"
               className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-container-low text-on-surface-container hover:bg-primary-container transition-colors duration-150"
             >
@@ -117,6 +112,7 @@ export default function ThankYouPage() {
           <button
             type="button"
             onClick={handleCopyOrderId}
+            disabled={orderId === 'Unavailable'}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-surface-lowest text-primary border border-outline-variant hover:bg-surface-container-low transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary shadow-xs"
           >
             <span className="font-mono text-xs sm:text-sm font-semibold tabular-nums">
@@ -280,7 +276,7 @@ export default function ThankYouPage() {
         {/* Secondary Navigation to Dashboard */}
         <div className="pt-2">
           <Link
-            to="/my-trees"
+            to={`/dashboard/${routeId}`}
             className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-surface-lowest border border-outline-variant text-primary hover:bg-primary-container font-label text-sm sm:text-base font-semibold transition-colors duration-150"
           >
             {/* <Forest className="w-5 h-5" aria-hidden="true" /> */}

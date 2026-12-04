@@ -122,6 +122,7 @@ export default async function handler(req, res) {
     const checkoutUrl = new URL('https://sandbox.api.getsafepay.com/checkout/pay');
     checkoutUrl.searchParams.set('beacon', trackerToken);
     checkoutUrl.searchParams.set('source', 'custom');
+    checkoutUrl.searchParams.set('environment', 'sandbox');
     checkoutUrl.searchParams.set('order_id', orderId);
     checkoutUrl.searchParams.set('redirect_url', successUrl.toString());
     checkoutUrl.searchParams.set('cancel_url', cancelUrl.toString());

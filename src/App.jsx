@@ -31,6 +31,7 @@ const App = () => {
   }, [])
 
   return (
+
     <>
       <Routes>
         <Route index path="/" element={<LandingPage/>} />
@@ -47,7 +48,6 @@ const App = () => {
         <Route path="/select-details/:id" element={<SelectDetailsPage/>} />
         <Route path="/process-payment/:id" element={<PaymentPage/>} />
         <Route path="/thankyou/:id" element={<ThankYouPage/>} />
-
       </Routes>
     </>
   )

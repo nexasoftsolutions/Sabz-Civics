@@ -18,7 +18,7 @@ const CATEGORIES = [
 
 export default function TreesProducts() {
 
-  const name = "Fahad"
+  const name = "Fahad ali"
 
   const routeId = useRouteId();
   const dispatch = useDispatch();

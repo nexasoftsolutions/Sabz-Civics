@@ -76,7 +76,7 @@ export default async function handler(req, res) {
     }
 
     const gatewayResponse = await fetch(
-      'https://sandbox.api.getsafepay.com/order/v1/init',
+      'https://sandbox.api.getsafepay.com/order/payments/v3/',
       {
         method: 'POST',
         headers: {
@@ -84,21 +84,24 @@ export default async function handler(req, res) {
           'X-SFPY-MERCHANT-SECRET': safepaySecret,
         },
         body: JSON.stringify({
-          client: safepayApiKey,
+          merchant_api_key: safepayApiKey,
+          intent: 'CYBERSOURCE',
+          mode: 'payment',
           amount: Math.round(amountPkr * 100),
           currency: 'PKR',
-          environment: 'sandbox',
-          method,
-          phone: order.phone,
-          email: user.email,
+          metadata: { order_id: orderId },
         }),
       },
     );
 
     const gatewayResult = await gatewayResponse.json();
-    const trackerToken = gatewayResult?.data?.token;
+    const trackerToken = gatewayResult?.data?.tracker?.token;
     if (!gatewayResponse.ok || typeof trackerToken !== 'string' || !trackerToken) {
-      console.error('SafePay session creation failed with HTTP status:', gatewayResponse.status);
+      console.error(
+        'SafePay payment session creation failed with HTTP status:',
+        gatewayResponse.status,
+        gatewayResult?.status?.message || 'No gateway error message provided.',
+      );
       return res.status(502).json({ error: 'SafePay could not start this payment.' });
     }
 
@@ -141,7 +144,7 @@ export default async function handler(req, res) {
 
     const checkoutUrl = new URL('https://sandbox.api.getsafepay.com/checkout/pay');
     checkoutUrl.searchParams.set('beacon', trackerToken);
-    checkoutUrl.searchParams.set('source', 'custom');
+    checkoutUrl.searchParams.set('source', 'hosted');
     checkoutUrl.searchParams.set('environment', 'sandbox');
     checkoutUrl.searchParams.set('tbt', tbt);
     checkoutUrl.searchParams.set('order_id', orderId);

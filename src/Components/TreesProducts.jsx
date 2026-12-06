@@ -18,8 +18,6 @@ const CATEGORIES = [
 
 export default function TreesProducts() {
 
-  const name = "Fahad ali"
-
   const routeId = useRouteId();
   const dispatch = useDispatch();
   const cartItems = useSelector((state) => state.cart.items);

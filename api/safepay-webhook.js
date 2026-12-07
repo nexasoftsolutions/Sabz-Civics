@@ -4,8 +4,6 @@ import { createClient } from '@supabase/supabase-js';
 // We need the raw request body to verify SafePay's signature.
 export const config = { api: { bodyParser: false } };
 
-const PAID_STATES = new Set(['TRACKER_ENDED', 'PAID']);
-
 async function readRawBody(req) {
   const chunks = [];
   for await (const chunk of req) {
@@ -14,15 +12,14 @@ async function readRawBody(req) {
   return Buffer.concat(chunks);
 }
 
-// SafePay signs webhooks with HMAC-SHA512 (hex) in the X-SFPY-SIGNATURE header.
-// Their docs are ambiguous about exactly what is signed (raw body, whole payload
-// or only `data`), so we accept any of the three. All of them need the secret.
-function signatureMatches(signature, secret, candidates) {
-  const given = Buffer.from(String(signature).trim().toLowerCase(), 'hex');
-  return candidates.some((candidate) => {
-    const expected = crypto.createHmac('sha512', secret).update(candidate).digest();
-    return expected.length === given.length && crypto.timingSafeEqual(expected, given);
-  });
+function signatureMatches(signature, secret, rawBody) {
+  if (typeof signature !== 'string' || !/^[a-f\d]{128}$/i.test(signature)) {
+    return false;
+  }
+
+  const given = Buffer.from(signature, 'hex');
+  const expected = crypto.createHmac('sha512', secret).update(rawBody).digest();
+  return crypto.timingSafeEqual(expected, given);
 }
 
 export default async function handler(req, res) {
@@ -55,22 +52,22 @@ export default async function handler(req, res) {
 
   const data = event?.data ?? event;
   const signature = req.headers['x-sfpy-signature'];
-  const candidates = [raw, JSON.stringify(event), JSON.stringify(data)];
 
-  if (!signature || !signatureMatches(signature, webhookSecret, candidates)) {
+  if (!signatureMatches(signature, webhookSecret, raw)) {
     console.error('SafePay webhook rejected: signature mismatch.');
     return res.status(403).json({ error: 'Invalid signature.' });
   }
 
-  // Ignore anything that is not a successful payment.
-  if (!PAID_STATES.has(data?.state)) {
+  // SafePay marks captured payments with payment.succeeded and TRACKER_ENDED.
+  if (event?.type !== 'payment.succeeded' || data?.state !== 'TRACKER_ENDED') {
     return res.status(200).json({ received: true });
   }
 
   const orderId = data?.metadata?.order_id;
-  if (!orderId) {
-    console.error('SafePay webhook has no metadata.order_id.');
-    return res.status(200).json({ received: true });
+  const trackerToken = data?.tracker;
+  if (!orderId && !trackerToken) {
+    console.error('SafePay payment.succeeded event is missing order and tracker identifiers.');
+    return res.status(400).json({ error: 'Payment event has no order identifier.' });
   }
 
   try {
@@ -78,16 +75,22 @@ export default async function handler(req, res) {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    const { data: order, error: orderError } = await supabase
+    let orderQuery = supabase
       .from('orders')
       .select('id, total_price, status')
-      .eq('id', orderId)
-      .maybeSingle();
+      .limit(1);
+    orderQuery = orderId
+      ? orderQuery.eq('id', orderId)
+      : orderQuery.eq('payment_tracker', trackerToken);
+    const { data: order, error: orderError } = await orderQuery.maybeSingle();
 
     if (orderError) throw orderError;
     if (!order) {
-      console.error('SafePay webhook: order not found:', orderId);
-      return res.status(200).json({ received: true });
+      console.error('SafePay webhook: order not found for payment event.', {
+        orderId: orderId || null,
+        trackerToken: trackerToken || null,
+      });
+      return res.status(500).json({ error: 'Order not found; retry webhook delivery.' });
     }
     // Already processed (SafePay can deliver the same event more than once).
     if (order.status !== 'Pending Payment') {
@@ -100,27 +103,43 @@ export default async function handler(req, res) {
       typeof data.amount === 'object' ? data.amount?.amount : data.amount;
     const paidAmount = Number(rawAmount);
     const expected = Number(order.total_price);
-    if (Number.isFinite(paidAmount)) {
-      const matches =
-        Math.abs(paidAmount - expected) < 0.01 ||
-        Math.abs(paidAmount - expected * 100) < 0.5;
-      if (!matches) {
-        console.error('SafePay webhook amount mismatch:', { orderId, paidAmount, expected });
-        return res.status(200).json({ received: true });
-      }
+    const matches =
+      Number.isFinite(paidAmount) &&
+      (Math.abs(paidAmount - expected) < 0.01 ||
+        Math.abs(paidAmount - expected * 100) < 0.5);
+    if (!matches) {
+      console.error('SafePay webhook amount mismatch:', {
+        orderId: order.id,
+        paidAmount,
+        expected,
+      });
+      return res.status(400).json({ error: 'Payment amount does not match order.' });
     }
-    if (data.currency && data.currency !== 'PKR') {
+    if (data.currency !== 'PKR') {
       console.error('SafePay webhook currency mismatch:', data.currency);
-      return res.status(200).json({ received: true });
+      return res.status(400).json({ error: 'Payment currency does not match order.' });
     }
 
-    const { error: updateError } = await supabase
+    const { data: updatedOrder, error: updateError } = await supabase
       .from('orders')
       .update({ status: 'Paid' })
-      .eq('id', orderId)
-      .eq('status', 'Pending Payment');
+      .eq('id', order.id)
+      .eq('status', 'Pending Payment')
+      .select('id')
+      .maybeSingle();
 
     if (updateError) throw updateError;
+    if (!updatedOrder) {
+      const { data: currentOrder, error: currentOrderError } = await supabase
+        .from('orders')
+        .select('status')
+        .eq('id', order.id)
+        .maybeSingle();
+      if (currentOrderError) throw currentOrderError;
+      if (currentOrder?.status !== 'Paid') {
+        throw new Error('Order status was not updated after payment confirmation.');
+      }
+    }
 
     return res.status(200).json({ received: true });
   } catch (error) {

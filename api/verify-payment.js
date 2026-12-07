@@ -89,18 +89,28 @@ export default async function handler(req, res) {
     const paymentResponse = await fetch(
       `${safepayApi}/reporter/api/v1/payments/${encodeURIComponent(tracker)}`,
       {
-        headers: { 'X-SFPY-MERCHANT-SECRET': safepaySecret },
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'X-SFPY-MERCHANT-SECRET': safepaySecret,
+        },
       },
     );
     const paymentResult = await paymentResponse.json().catch(() => null);
     if (!paymentResponse.ok) {
+      const gatewayMessage =
+        paymentResult?.status?.message || paymentResult?.message;
+      const safeGatewayMessage =
+        typeof gatewayMessage === 'string'
+          ? gatewayMessage.replace(/[\r\n]/g, ' ').slice(0, 180)
+          : '';
       console.error(
         'SafePay payment status lookup failed with HTTP status:',
         paymentResponse.status,
-        paymentResult?.status?.message || paymentResult?.message || 'No gateway message.',
+        safeGatewayMessage || 'No gateway message.',
       );
       return res.status(502).json({
-        error: `SafePay status lookup failed (HTTP ${paymentResponse.status}). Check that SAFEPAY_ENV and SAFEPAY_SECRET_KEY belong to the same SafePay environment.`,
+        error: `SafePay status lookup failed (HTTP ${paymentResponse.status})${safeGatewayMessage ? `: ${safeGatewayMessage}` : ''}. Check that SAFEPAY_ENV and SAFEPAY_SECRET_KEY belong to the same SafePay environment.`,
       });
     }
     if (!paymentResult?.data?.tracker) {

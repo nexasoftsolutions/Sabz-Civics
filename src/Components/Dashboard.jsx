@@ -1,7 +1,7 @@
 import { Trees, LogOut, Plus, Leaf, Download, MapPin, Calendar } from "lucide-react";
 import { useNavigate, useSearchParams, Link } from "react-router";
 import { useRouteId } from "../hooks/useRouteId";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supaBaseClient";
 import ProfileMenu from "./ProfileMenu";
@@ -20,6 +20,7 @@ export default function Dashboard() {
 
   const routeId = useRouteId();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
 
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -27,6 +28,8 @@ export default function Dashboard() {
   const [logoutError, setLogoutError] = useState("");
 
   const justReturnedFromPayment = searchParams.get("payment") === "returned";
+  const returnedOrderId = searchParams.get("order");
+  const returnedTracker = searchParams.get("tracker");
   const [confirmWindowOpen, setConfirmWindowOpen] = useState(true);
   useEffect(() => {
     if (!justReturnedFromPayment) return undefined;
@@ -37,7 +40,6 @@ export default function Dashboard() {
     return () => clearTimeout(timer);
   }, [justReturnedFromPayment]);
   const isConfirmingPayment = justReturnedFromPayment && confirmWindowOpen;
-  const refetchWhileConfirming = isConfirmingPayment ? 3000 : false;
 
   const userQuery = useQuery({
     queryKey: ["dashboard-user"],
@@ -55,11 +57,70 @@ export default function Dashboard() {
   });
 
   const userId = userQuery.data?.id;
+  const paymentVerificationQuery = useQuery({
+    queryKey: [
+      "verify-returned-payment",
+      userId,
+      returnedOrderId,
+      returnedTracker,
+    ],
+    enabled: Boolean(
+      justReturnedFromPayment &&
+        userId &&
+        (returnedOrderId || returnedTracker),
+    ),
+    retry: 2,
+    refetchInterval: (query) =>
+      query.state.data?.status === "Pending Payment" && confirmWindowOpen
+        ? 3000
+        : false,
+    queryFn: async () => {
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!session?.access_token) {
+        throw new Error("Sign in again to verify this payment.");
+      }
+
+      const response = await fetch("/api/verify-payment", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          orderId: returnedOrderId || undefined,
+          tracker: returnedTracker || undefined,
+        }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(result?.error || "Could not verify this SafePay payment.");
+      }
+      if (result.status === "Paid") {
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: ["dashboard-orders", userId],
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ["dashboard-donation-totals", userId],
+          }),
+        ]);
+      }
+      return result;
+    },
+  });
+
+  const shouldRefreshPaymentData =
+    isConfirmingPayment &&
+    paymentVerificationQuery.data?.status !== "Paid";
   const ordersQuery = useQuery({
     queryKey: ["dashboard-orders", userId],
     enabled: Boolean(userId),
     retry: false,
-    refetchInterval: refetchWhileConfirming,
+    refetchInterval: shouldRefreshPaymentData ? 3000 : false,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
@@ -79,7 +140,7 @@ export default function Dashboard() {
     queryKey: ["dashboard-donation-totals", userId],
     enabled: Boolean(userId),
     retry: false,
-    refetchInterval: refetchWhileConfirming,
+    refetchInterval: shouldRefreshPaymentData ? 3000 : false,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("get_my_donation_totals");
       if (error) {
@@ -119,12 +180,16 @@ export default function Dashboard() {
     userQuery.error?.message,
     ordersQuery.error?.message,
     totalsQuery.error?.message,
+    paymentVerificationQuery.error?.message,
   ]
     .filter(Boolean)
     .join("; ");
   const isDashboardLoading =
     userQuery.isLoading ||
-    (Boolean(userId) && (ordersQuery.isLoading || totalsQuery.isLoading));
+    (Boolean(userId) &&
+      (ordersQuery.isLoading ||
+        totalsQuery.isLoading ||
+        paymentVerificationQuery.isLoading));
   const totalTreesDisplay =
     donationTotals?.totalTrees ?? (isDashboardLoading ? "…" : "—");
   const unionCouncilsDisplay =
@@ -277,10 +342,16 @@ export default function Dashboard() {
               {orders.length} orders
             </span>
           </div>
-          {isConfirmingPayment && (
+          {paymentVerificationQuery.data?.status === "Paid" && (
             <p role="status" className="text-sm text-primary font-semibold">
-              Payment received. We are confirming it with SafePay, and your
-              order will appear here in a few seconds.
+              Payment confirmed. Your order and donation totals have been updated.
+            </p>
+          )}
+          {isConfirmingPayment &&
+            paymentVerificationQuery.data?.status === "Pending Payment" && (
+            <p role="status" className="text-sm text-primary font-semibold">
+              SafePay is still confirming this payment. We will refresh your
+              order details automatically.
             </p>
           )}
           {isDashboardLoading && (

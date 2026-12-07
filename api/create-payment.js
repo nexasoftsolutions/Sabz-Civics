@@ -1,3 +1,4 @@
+import process from 'node:process';
 import { createClient } from '@supabase/supabase-js';
 
 const paymentMethods = new Set(['card', 'jazzcash', 'easypaisa']);
@@ -38,13 +39,20 @@ export default async function handler(req, res) {
     process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const supabaseAnonKey =
     process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const safepaySecret = process.env.SAFEPAY_SECRET_KEY;
   const safepayApiKey = process.env.SAFEPAY_API_KEY;
   const safepayEnv =
     process.env.SAFEPAY_ENV === 'production' ? 'production' : 'sandbox';
   const safepay = SAFEPAY_ENVIRONMENTS[safepayEnv];
 
-  if (!supabaseUrl || !supabaseAnonKey || !safepaySecret || !safepayApiKey) {
+  if (
+    !supabaseUrl ||
+    !supabaseAnonKey ||
+    !serviceRoleKey ||
+    !safepaySecret ||
+    !safepayApiKey
+  ) {
     console.error('Payment endpoint is missing required environment configuration.');
     return res.status(500).json({ error: 'Payment service is not configured.' });
   }
@@ -156,17 +164,28 @@ export default async function handler(req, res) {
       return res.status(502).json({ error: 'SafePay could not authorize this checkout.' });
     }
 
-    const { error: trackerSaveError } = await supabase
+    const adminSupabase = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: savedOrder, error: trackerSaveError } = await adminSupabase
       .from('orders')
       .update({ payment_tracker: trackerToken })
       .eq('id', order.id)
-      .eq('user_id', user.id);
+      .eq('user_id', user.id)
+      .eq('status', 'Pending Payment')
+      .select('id')
+      .maybeSingle();
     if (trackerSaveError) {
       console.error('Could not save payment tracker on order:', trackerSaveError.message);
+      return res.status(500).json({ error: 'Could not save the payment session.' });
+    }
+    if (!savedOrder) {
+      return res.status(409).json({ error: 'Order changed before payment could start.' });
     }
 
     const successUrl = new URL(`/dashboard/${routeId}`, appUrl);
     successUrl.searchParams.set('payment', 'returned');
+    successUrl.searchParams.set('order', order.id);
     const cancelUrl = new URL(`/process-payment/${routeId}`, appUrl);
     cancelUrl.searchParams.set('payment', 'cancelled');
 

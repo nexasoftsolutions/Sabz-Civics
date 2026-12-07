@@ -1,0 +1,153 @@
+import process from 'node:process';
+import { createClient } from '@supabase/supabase-js';
+
+const SAFEPAY_ENVIRONMENTS = {
+  sandbox: 'https://sandbox.api.getsafepay.com',
+  production: 'https://api.getsafepay.com',
+};
+
+function paymentAmountMatches(paymentData, expectedPkr) {
+  const purchaseTotals = paymentData?.tracker?.purchase_totals;
+  const amounts = [
+    purchaseTotals?.quote_amount,
+    purchaseTotals?.base_amount,
+  ].filter(Boolean);
+
+  return amounts.some(
+    (amount) =>
+      amount.currency === 'PKR' &&
+      Number.isFinite(Number(amount.amount)) &&
+      Math.round(Number(amount.amount)) === Math.round(expectedPkr * 100),
+  );
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const authorization = req.headers.authorization || '';
+  const accessToken = authorization.startsWith('Bearer ')
+    ? authorization.slice('Bearer '.length)
+    : '';
+  const { orderId, tracker: requestedTracker } = req.body || {};
+  if (!accessToken) {
+    return res.status(401).json({ error: 'Sign in to verify payment.' });
+  }
+  if (!orderId && !requestedTracker) {
+    return res.status(400).json({ error: 'Order or payment tracker is required.' });
+  }
+
+  const supabaseUrl =
+    process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const supabaseAnonKey =
+    process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const safepaySecret = process.env.SAFEPAY_SECRET_KEY;
+  const safepayEnv =
+    process.env.SAFEPAY_ENV === 'production' ? 'production' : 'sandbox';
+  const safepayApi = SAFEPAY_ENVIRONMENTS[safepayEnv];
+
+  if (!supabaseUrl || !supabaseAnonKey || !serviceRoleKey || !safepaySecret) {
+    console.error('Payment verification is missing required environment configuration.');
+    return res.status(500).json({ error: 'Payment verification is not configured.' });
+  }
+
+  try {
+    const userSupabase = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: `Bearer ${accessToken}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const {
+      data: { user },
+      error: authError,
+    } = await userSupabase.auth.getUser(accessToken);
+
+    if (authError || !user) {
+      return res.status(401).json({ error: 'Your sign-in session is invalid.' });
+    }
+
+    let orderQuery = userSupabase
+      .from('orders')
+      .select('id, user_id, total_price, status, payment_tracker')
+      .eq('user_id', user.id);
+    orderQuery = orderId
+      ? orderQuery.eq('id', orderId)
+      : orderQuery.eq('payment_tracker', requestedTracker);
+
+    const { data: order, error: orderError } = await orderQuery.maybeSingle();
+    if (orderError) throw orderError;
+    if (!order) return res.status(404).json({ error: 'Order not found.' });
+
+    if (order.status === 'Paid' || order.status === 'Confirmed') {
+      return res.status(200).json({ status: order.status });
+    }
+    if (order.status !== 'Pending Payment') {
+      return res.status(409).json({ error: 'Order is not awaiting payment.' });
+    }
+
+    const tracker = order.payment_tracker;
+    if (!tracker || (requestedTracker && requestedTracker !== tracker)) {
+      return res.status(409).json({
+        error: 'Payment tracker does not match this order. Contact support.',
+      });
+    }
+
+    const paymentResponse = await fetch(
+      `${safepayApi}/reporter/api/v1/payments/${encodeURIComponent(tracker)}`,
+      {
+        headers: { 'X-SFPY-MERCHANT-SECRET': safepaySecret },
+      },
+    );
+    const paymentResult = await paymentResponse.json().catch(() => null);
+    if (!paymentResponse.ok || !paymentResult?.data?.tracker) {
+      console.error(
+        'SafePay payment status lookup failed with HTTP status:',
+        paymentResponse.status,
+      );
+      return res.status(502).json({ error: 'Could not verify payment with SafePay.' });
+    }
+
+    const paymentData = paymentResult.data;
+    if (paymentData.tracker.token !== tracker) {
+      return res.status(502).json({ error: 'SafePay returned a different payment tracker.' });
+    }
+    if (paymentData.tracker.state !== 'TRACKER_ENDED') {
+      return res.status(200).json({ status: 'Pending Payment' });
+    }
+    if (!paymentAmountMatches(paymentData, Number(order.total_price))) {
+      console.error('SafePay payment verification amount mismatch:', order.id);
+      return res.status(409).json({ error: 'SafePay payment amount does not match this order.' });
+    }
+
+    const adminSupabase = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: updatedOrder, error: updateError } = await adminSupabase
+      .from('orders')
+      .update({ status: 'Paid' })
+      .eq('id', order.id)
+      .eq('user_id', user.id)
+      .eq('status', 'Pending Payment')
+      .select('id')
+      .maybeSingle();
+
+    if (updateError) throw updateError;
+    if (!updatedOrder) {
+      const { data: latestOrder, error: latestOrderError } = await userSupabase
+        .from('orders')
+        .select('status')
+        .eq('id', order.id)
+        .maybeSingle();
+      if (latestOrderError) throw latestOrderError;
+      if (latestOrder?.status !== 'Paid') {
+        throw new Error('Order status was not updated after payment verification.');
+      }
+    }
+
+    return res.status(200).json({ status: 'Paid' });
+  } catch (error) {
+    console.error('Unable to verify SafePay payment:', error);
+    return res.status(500).json({ error: 'Unable to verify payment status.' });
+  }
+}

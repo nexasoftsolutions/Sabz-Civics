@@ -180,7 +180,6 @@ export default function Dashboard() {
     userQuery.error?.message,
     ordersQuery.error?.message,
     totalsQuery.error?.message,
-    paymentVerificationQuery.error?.message,
   ]
     .filter(Boolean)
     .join("; ");
@@ -349,10 +348,33 @@ export default function Dashboard() {
           )}
           {isConfirmingPayment &&
             paymentVerificationQuery.data?.status === "Pending Payment" && (
-            <p role="status" className="text-sm text-primary font-semibold">
-              SafePay is still confirming this payment. We will refresh your
-              order details automatically.
-            </p>
+              <p role="status" className="text-sm text-primary font-semibold">
+                SafePay is still confirming this payment. We will refresh your
+                order details automatically.
+              </p>
+            )}
+          {paymentVerificationQuery.error && (
+            <div
+              role="alert"
+              className="flex flex-col items-start gap-2 text-sm text-red-700"
+            >
+              <p>
+                Could not verify this payment:{" "}
+                {paymentVerificationQuery.error.message} If SafePay charged
+                you, do not pay again; contact support with order ID{" "}
+                {returnedOrderId}.
+              </p>
+              <button
+                type="button"
+                onClick={() => paymentVerificationQuery.refetch()}
+                disabled={paymentVerificationQuery.isFetching}
+                className="font-semibold underline disabled:opacity-60"
+              >
+                {paymentVerificationQuery.isFetching
+                  ? "Checking..."
+                  : "Retry payment verification"}
+              </button>
+            </div>
           )}
           {isDashboardLoading && (
             <p role="status" className="text-sm text-on-surface-variant">

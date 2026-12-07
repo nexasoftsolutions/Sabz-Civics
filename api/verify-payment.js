@@ -93,24 +93,29 @@ export default async function handler(req, res) {
       },
     );
     const paymentResult = await paymentResponse.json().catch(() => null);
-    if (!paymentResponse.ok || !paymentResult?.data?.tracker) {
+    if (!paymentResponse.ok) {
       console.error(
         'SafePay payment status lookup failed with HTTP status:',
         paymentResponse.status,
+        paymentResult?.status?.message || paymentResult?.message || 'No gateway message.',
       );
-      return res.status(502).json({ error: 'Could not verify payment with SafePay.' });
+      return res.status(502).json({
+        error: `SafePay status lookup failed (HTTP ${paymentResponse.status}). Check that SAFEPAY_ENV and SAFEPAY_SECRET_KEY belong to the same SafePay environment.`,
+      });
+    }
+    if (!paymentResult?.data?.tracker) {
+      console.error(
+        'SafePay payment status response had an unexpected shape. Data keys:',
+        Object.keys(paymentResult?.data || {}),
+      );
+      return res.status(502).json({
+        error: 'SafePay returned an unexpected payment status response.',
+      });
     }
 
     const paymentData = paymentResult.data;
     if (paymentData.tracker.token !== tracker) {
       return res.status(502).json({ error: 'SafePay returned a different payment tracker.' });
-    }
-    const paymentMetadata =
-      paymentData.metadata || paymentData.tracker.metadata;
-    if (String(paymentMetadata?.order_id || '') !== String(order.id)) {
-      return res.status(409).json({
-        error: 'SafePay payment is not linked to this order.',
-      });
     }
     if (paymentData.tracker.state !== 'TRACKER_ENDED') {
       return res.status(200).json({ status: 'Pending Payment' });

@@ -39,7 +39,6 @@ export default async function handler(req, res) {
     process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const supabaseAnonKey =
     process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const safepaySecret = process.env.SAFEPAY_SECRET_KEY;
   const safepayApiKey = process.env.SAFEPAY_API_KEY;
   const safepayEnv =
@@ -49,7 +48,6 @@ export default async function handler(req, res) {
   if (
     !supabaseUrl ||
     !supabaseAnonKey ||
-    !serviceRoleKey ||
     !safepaySecret ||
     !safepayApiKey
   ) {
@@ -164,28 +162,10 @@ export default async function handler(req, res) {
       return res.status(502).json({ error: 'SafePay could not authorize this checkout.' });
     }
 
-    const adminSupabase = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data: savedOrder, error: trackerSaveError } = await adminSupabase
-      .from('orders')
-      .update({ payment_tracker: trackerToken })
-      .eq('id', order.id)
-      .eq('user_id', user.id)
-      .eq('status', 'Pending Payment')
-      .select('id')
-      .maybeSingle();
-    if (trackerSaveError) {
-      console.error('Could not save payment tracker on order:', trackerSaveError.message);
-      return res.status(500).json({ error: 'Could not save the payment session.' });
-    }
-    if (!savedOrder) {
-      return res.status(409).json({ error: 'Order changed before payment could start.' });
-    }
-
     const successUrl = new URL(`/dashboard/${routeId}`, appUrl);
     successUrl.searchParams.set('payment', 'returned');
     successUrl.searchParams.set('order', order.id);
+    successUrl.searchParams.set('tracker', trackerToken);
     const cancelUrl = new URL(`/process-payment/${routeId}`, appUrl);
     cancelUrl.searchParams.set('payment', 'cancelled');
 

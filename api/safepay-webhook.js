@@ -1,4 +1,6 @@
+import { Buffer } from 'node:buffer';
 import crypto from 'node:crypto';
+import process from 'node:process';
 import { createClient } from '@supabase/supabase-js';
 
 // We need the raw request body to verify SafePay's signature.
@@ -64,9 +66,8 @@ export default async function handler(req, res) {
   }
 
   const orderId = data?.metadata?.order_id;
-  const trackerToken = data?.tracker;
-  if (!orderId && !trackerToken) {
-    console.error('SafePay payment.succeeded event is missing order and tracker identifiers.');
+  if (!orderId) {
+    console.error('SafePay payment.succeeded event is missing its order identifier.');
     return res.status(400).json({ error: 'Payment event has no order identifier.' });
   }
 
@@ -75,20 +76,16 @@ export default async function handler(req, res) {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    let orderQuery = supabase
+    const { data: order, error: orderError } = await supabase
       .from('orders')
       .select('id, total_price, status')
-      .limit(1);
-    orderQuery = orderId
-      ? orderQuery.eq('id', orderId)
-      : orderQuery.eq('payment_tracker', trackerToken);
-    const { data: order, error: orderError } = await orderQuery.maybeSingle();
+      .eq('id', orderId)
+      .maybeSingle();
 
     if (orderError) throw orderError;
     if (!order) {
       console.error('SafePay webhook: order not found for payment event.', {
-        orderId: orderId || null,
-        trackerToken: trackerToken || null,
+        orderId,
       });
       return res.status(500).json({ error: 'Order not found; retry webhook delivery.' });
     }

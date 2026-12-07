@@ -34,8 +34,8 @@ export default async function handler(req, res) {
   if (!accessToken) {
     return res.status(401).json({ error: 'Sign in to verify payment.' });
   }
-  if (!orderId && !requestedTracker) {
-    return res.status(400).json({ error: 'Order or payment tracker is required.' });
+  if (!orderId || !requestedTracker) {
+    return res.status(400).json({ error: 'Order and payment tracker are required.' });
   }
 
   const supabaseUrl =
@@ -69,11 +69,9 @@ export default async function handler(req, res) {
 
     let orderQuery = userSupabase
       .from('orders')
-      .select('id, user_id, total_price, status, payment_tracker')
+      .select('id, user_id, total_price, status')
       .eq('user_id', user.id);
-    orderQuery = orderId
-      ? orderQuery.eq('id', orderId)
-      : orderQuery.eq('payment_tracker', requestedTracker);
+    orderQuery = orderQuery.eq('id', orderId);
 
     const { data: order, error: orderError } = await orderQuery.maybeSingle();
     if (orderError) throw orderError;
@@ -86,12 +84,7 @@ export default async function handler(req, res) {
       return res.status(409).json({ error: 'Order is not awaiting payment.' });
     }
 
-    const tracker = order.payment_tracker;
-    if (!tracker || (requestedTracker && requestedTracker !== tracker)) {
-      return res.status(409).json({
-        error: 'Payment tracker does not match this order. Contact support.',
-      });
-    }
+    const tracker = requestedTracker;
 
     const paymentResponse = await fetch(
       `${safepayApi}/reporter/api/v1/payments/${encodeURIComponent(tracker)}`,
@@ -111,6 +104,13 @@ export default async function handler(req, res) {
     const paymentData = paymentResult.data;
     if (paymentData.tracker.token !== tracker) {
       return res.status(502).json({ error: 'SafePay returned a different payment tracker.' });
+    }
+    const paymentMetadata =
+      paymentData.metadata || paymentData.tracker.metadata;
+    if (String(paymentMetadata?.order_id || '') !== String(order.id)) {
+      return res.status(409).json({
+        error: 'SafePay payment is not linked to this order.',
+      });
     }
     if (paymentData.tracker.state !== 'TRACKER_ENDED') {
       return res.status(200).json({ status: 'Pending Payment' });

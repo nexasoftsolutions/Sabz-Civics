@@ -1,8 +1,9 @@
 import { ArrowLeft, ArrowRight, Trees, MapPin, Sprout, ShieldCheck } from 'lucide-react';
-import { useEffect, useState, useMemo } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useRouteId } from '../hooks/useRouteId';
 import { supabase } from '../lib/supaBaseClient';
+import { useQuery } from '@tanstack/react-query';
+import { useState, useMemo } from 'react';
 import Footer from './Footer';
 
 const getFirstTextValue = (row, keys) => {
@@ -18,32 +19,20 @@ export default function SelectAreaPage() {
   const routeId = useRouteId();
   const location = useLocation();
 
-  const [isLoadingTreeCount, setIsLoadingTreeCount] = useState(false);
-  const [isLoadingAreas, setIsLoadingAreas] = useState(true);
-  const [treeCountError, setTreeCountError] = useState('');
   const [selectedUcId, setSelectedUcId] = useState('');
   const [selectedCity, setSelectedCity] = useState('');
-  const [areasError, setAreasError] = useState('');
-  const [treesInUc, setTreesInUc] = useState(0);
-  const [areas, setAreas] = useState([]);
 
-  useEffect(() => {
-    let isMounted = true;
-
-    async function fetchAreas() {
+  const areasQuery = useQuery({
+    queryKey: ['union-councils', 'Punjab'],
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+    queryFn: async () => {
       const { data, error } = await supabase
         .from('union_councils')
         .select('*')
         .eq('province', 'Punjab');
 
-      if (!isMounted) return;
-      setIsLoadingAreas(false);
-
-      if (error) {
-        console.error('Error fetching city and union council data:', error.message);
-        setAreasError(error.message);
-        return;
-      }
+      if (error) throw error;
 
       const rows = (data || [])
         .map((row, index) => {
@@ -77,52 +66,42 @@ export default function SelectAreaPage() {
         );
 
       if (rows.length === 0) {
-        const errorMessage =
-          'No city and union council records with recognizable names were found.';
-        console.error(errorMessage);
-        setAreasError(errorMessage);
-        return;
+        throw new Error(
+          'No city and union council records with recognizable names were found.',
+        );
       }
 
-      setAreas(rows);
-      setSelectedCity(rows[0].city);
-      setSelectedUcId(rows[0].id);
-    }
+      return rows;
+    },
+  });
 
-    fetchAreas();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
+  const areas = areasQuery.data || [];
   const cities = useMemo(
     () => [...new Set(areas.map((area) => area.city))],
     [areas],
   );
+  const activeCity = selectedCity || cities[0] || '';
   const councilsInCity = useMemo(
-    () => areas.filter((area) => area.city === selectedCity),
-    [areas, selectedCity],
+    () => areas.filter((area) => area.city === activeCity),
+    [activeCity, areas],
   );
   const currentUc =
     councilsInCity.find((area) => area.id === selectedUcId) ||
     councilsInCity[0] ||
     null;
 
-  const handleCityChange = (event) => {
-    const city = event.target.value;
-    const firstCouncil = areas.find((area) => area.city === city);
-    setSelectedCity(city);
-    setSelectedUcId(firstCouncil?.id || '');
-  };
-
-  useEffect(() => {
-    if (!currentUc) return undefined;
-
-    let isMounted = true;
-    setIsLoadingTreeCount(true);
-    setTreeCountError('');
-
-    async function fetchTreesInCouncil() {
+  const treeCountQuery = useQuery({
+    queryKey: [
+      'union-council-tree-count',
+      currentUc?.id,
+      currentUc?.city,
+      currentUc?.name,
+      currentUc?.tehsil,
+    ],
+    enabled: Boolean(currentUc),
+    staleTime: 60 * 1000,
+    retry: false,
+    queryFn: async () => {
       const { data, error } = await supabase.rpc(
         'get_union_council_tree_count',
         {
@@ -131,33 +110,29 @@ export default function SelectAreaPage() {
         },
       );
 
-      if (!isMounted) return;
-      setIsLoadingTreeCount(false);
-
-      if (error) {
-        console.error(
-          `Error fetching planted tree count for ${currentUc.name}:`,
-          error.message,
-        );
-        setTreeCountError(error.message);
-        return;
-      }
+      if (error) throw error;
 
       const count = Number(data);
       if (!Number.isFinite(count)) {
-        const errorMessage = 'Supabase returned an invalid tree count.';
-        console.error(errorMessage);
-        setTreeCountError(errorMessage);
-        return;
+        throw new Error('Supabase returned an invalid tree count.');
       }
-      setTreesInUc(count);
-    }
 
-    fetchTreesInCouncil();
-    return () => {
-      isMounted = false;
-    };
-  }, [currentUc]);
+      return count;
+    },
+  });
+
+  const treesInUc = treeCountQuery.data ?? 0;
+  const isLoadingAreas = areasQuery.isLoading;
+  const isLoadingTreeCount = treeCountQuery.isFetching;
+  const treeCountError = treeCountQuery.error?.message || '';
+  const areasError = areasQuery.error?.message || '';
+
+  const handleCityChange = (event) => {
+    const city = event.target.value;
+    const firstCouncil = areas.find((area) => area.city === city);
+    setSelectedCity(city);
+    setSelectedUcId(firstCouncil?.id || '');
+  };
 
   const nextStepState = {
     ...location.state,
@@ -228,7 +203,7 @@ export default function SelectAreaPage() {
               </label>
               <select
                 id="city-select"
-                value={selectedCity}
+                value={activeCity}
                 onChange={handleCityChange}
                 disabled={isLoadingAreas || cities.length === 0}
                 className="w-full min-h-13 px-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-base focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
@@ -250,7 +225,7 @@ export default function SelectAreaPage() {
               </label>
               <select
                 id="uc-select"
-                value={selectedUcId}
+                value={currentUc?.id || ''}
                 onChange={(event) => setSelectedUcId(event.target.value)}
                 disabled={isLoadingAreas || councilsInCity.length === 0}
                 className="w-full min-h-13 px-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-base focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"

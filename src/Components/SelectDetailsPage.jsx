@@ -3,8 +3,8 @@ import { Link, useNavigate, useLocation } from "react-router";
 import { useDispatch, useSelector } from "react-redux";
 import { useRouteId } from "../hooks/useRouteId";
 import { createOrder } from "../lib/createOrder";
-import { useForm } from "react-hook-form";
 import { clearCart } from "../store/cartSlice";
+import { useForm } from "react-hook-form";
 import { useState } from "react";
 
 export default function SelectDetailsPage() {
@@ -59,13 +59,17 @@ export default function SelectDetailsPage() {
   const onSubmit = async (formData) => {
     setSubmitError("");
 
+    if (!hasOrderData) {
+      setSubmitError("Your tree or area selection is missing. Return to your cart and choose an area.");
+      return;
+    }
+
     const orderPayload = {
       ...stateData,
       ...formData,
       unionCouncil: selectedArea,
       selectedTrees,
       totalPrice,
-      orderId: "TREE-2026-" + Math.floor(10000 + Math.random() * 90000),
       date: new Date().toLocaleDateString("en-GB", {
         day: "numeric",
         month: "short",
@@ -73,13 +77,13 @@ export default function SelectDetailsPage() {
       }),
     };
 
-    if (!hasOrderData) {
-      setSubmitError("Your tree or area selection is missing. Return to your cart and choose an area.");
-      return;
-    }
-
     if (isFreeOrder) {
-      const { data, error } = await createOrder(orderPayload);
+      const freeOrderPayload = {
+        ...orderPayload,
+        orderId: `TREE-${new Date().getFullYear()}-${crypto.randomUUID()}`,
+      };
+
+      const { data, error } = await createOrder(freeOrderPayload);
 
       if (error) {
         console.error("Free tree order failed:", error.message);
@@ -89,7 +93,7 @@ export default function SelectDetailsPage() {
 
       dispatch(clearCart());
       navigate(`/thankyou/${routeId}`, {
-        state: { ...orderPayload, dbRecord: data },
+        state: { ...freeOrderPayload, dbRecord: data },
       });
     } else {
       navigate(`/process-payment/${routeId}`, { state: orderPayload });
@@ -142,7 +146,7 @@ export default function SelectDetailsPage() {
             Your details
           </h1>
           <p className="font-body text-sm sm:text-base text-on-surface-variant text-pretty max-w-2xl">
-            We&#39;ll send your digital certificate and order ID to your Email.
+            We&#39;ll send your digital certificate and order ID to the email on your account.
           </p>
         </section>
 
@@ -165,7 +169,7 @@ export default function SelectDetailsPage() {
               <ul className="flex flex-col gap-2.5">
                 {selectedTrees.map((item, idx) => (
                   <li
-                    key={idx}
+                    key={item.id ?? item.name ?? idx}
                     className="flex items-center justify-between gap-2 bg-surface-lowest/70 px-3.5 py-2.5 rounded-xl text-sm"
                   >
                     <span className="font-body font-medium text-on-surface">
@@ -174,7 +178,7 @@ export default function SelectDetailsPage() {
                     <span className="font-label font-semibold text-primary tabular-nums">
                       {item.price === 0
                         ? "FREE"
-                        : `PKR ${item.price * item.qty}`}
+                        : `PKR ${(item.price * item.qty).toLocaleString("en-US")}`}
                     </span>
                   </li>
                 ))}
@@ -335,7 +339,7 @@ export default function SelectDetailsPage() {
                   />
                 </div>
                 <p className="font-label text-xs text-on-surface-variant">
-                  e.g., In memory of a loved one, or for your child[cite: 1]
+                  e.g., In memory of a loved one, or for your child
                 </p>
                 {errors.plantInName && (
                   <p

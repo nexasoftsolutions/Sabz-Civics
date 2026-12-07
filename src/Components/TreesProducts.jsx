@@ -28,6 +28,7 @@ export default function TreesProducts() {
   const [logoutError, setLogoutError] = useState("");
   const GUEST_LOGIN_PATH = `/auth/login/${routeId}`;
   const [user, setUser] = useState(null);
+
   const treesQuery = useQuery({
     queryKey: ["trees"],
     staleTime: 5 * 60 * 1000,
@@ -41,7 +42,7 @@ export default function TreesProducts() {
   });
   const trees = treesQuery.data ?? [];
   const cart = useMemo(
-    () => Object.fromEntries(cartItems.map((item) => [item.id, item.qty])),
+    () => Object.fromEntries(cartItems.map((item) => [item.id, Number(item.qty) || 0])),
     [cartItems],
   );
   
@@ -70,11 +71,15 @@ export default function TreesProducts() {
     return trees.filter((tree) => tree.category === selectedCategory);
   }, [selectedCategory, trees]);
 
-  const totalQty = cartItems.reduce((total, item) => total + item.qty, 0);
-  const totalPrice = cartItems.reduce(
-    (total, item) => total + item.qty * item.price,
+  const totalQty = cartItems.reduce(
+    (total, item) => total + (Number(item.qty) || 0),
     0,
   );
+  const totalPrice = cartItems.reduce(
+    (total, item) => total + (Number(item.qty) || 0) * (Number(item.price) || 0),
+    0,
+  );
+  const isCheckoutDisabled = totalQty === 0;
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -84,7 +89,7 @@ export default function TreesProducts() {
 
     if (error) {
       console.error("Error logging out:", error.message);
-      setLogoutError(error.message);
+      setLogoutError("Could not log out. Please try again.");
     } else {
       dispatch(clearCart());
       setIsProfileOpen(false);
@@ -269,7 +274,7 @@ export default function TreesProducts() {
         )}
         {treesQuery.error && (
           <p role="alert" className="text-sm text-red-700">
-            Could not load tree products: {treesQuery.error.message}
+            Could not load tree products. Please refresh and try again.
           </p>
         )}
         <section
@@ -285,7 +290,8 @@ export default function TreesProducts() {
             )}
           {filteredTrees.map((tree) => {
             const qty = cart[tree.id] || 0;
-            const isFree = tree.price === 0;
+            const price = Number(tree.price) || 0;
+            const isFree = price === 0;
 
             return (
               <article
@@ -294,12 +300,14 @@ export default function TreesProducts() {
               >
                 <div>
                   <div className="relative h-44 sm:h-48 w-full overflow-hidden bg-surface-container-low">
-                    <img
-                      src={tree.image_url}
-                      alt={`${tree.name} tree`}
-                      loading="lazy"
-                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
-                    />
+                    {tree.image_url && (
+                      <img
+                        src={tree.image_url}
+                        alt={`${tree.name} tree`}
+                        loading="lazy"
+                        className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+                      />
+                    )}
                     <span
                       className={`absolute top-3 right-3 px-3 py-1 rounded-full font-label text-xs font-bold tabular-nums shadow-[0_4px_12px_rgba(0,0,0,0.08)] ${
                         isFree
@@ -309,7 +317,7 @@ export default function TreesProducts() {
                     >
                       {isFree
                         ? "FREE"
-                        : `PKR ${tree.price.toLocaleString("en-US")}`}
+                        : `PKR ${price.toLocaleString("en-US")}`}
                     </span>
                   </div>
 
@@ -390,11 +398,12 @@ export default function TreesProducts() {
 
             <Link
               to={`/add-to-cart/${routeId}`}
-              aria-disabled={totalQty === 0}
+              aria-disabled={isCheckoutDisabled}
+              tabIndex={isCheckoutDisabled ? -1 : undefined}
               onClick={(event) => {
-                if (totalQty === 0) event.preventDefault();
+                if (isCheckoutDisabled) event.preventDefault();
               }}
-              className="inline-flex items-center justify-center gap-2 min-h-12 px-6 sm:px-8 py-3 rounded-xl bg-primary text-on-primary font-label text-sm sm:text-[15px] font-semibold hover:bg-primary-hover disabled:opacity-50 disabled:pointer-events-none active:scale-[0.99] transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.08)]"
+              className={`inline-flex items-center justify-center gap-2 min-h-12 px-6 sm:px-8 py-3 rounded-xl bg-primary text-on-primary font-label text-sm sm:text-[15px] font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.08)] ${isCheckoutDisabled ? "pointer-events-none opacity-50" : ""}`}
             >
               <span>Checkout</span>
               <ArrowRight className="w-5 h-5" aria-hidden="true" />

@@ -1,11 +1,10 @@
 import { Trees, LogOut, Plus, Leaf, Download, MapPin, Calendar } from "lucide-react";
+import { useNavigate, useSearchParams, Link } from "react-router";
 import { useRouteId } from "../hooks/useRouteId";
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { supabase } from "../lib/supaBaseClient";
-import { useNavigate } from "react-router";
 import ProfileMenu from "./ProfileMenu";
-import { Link } from "react-router";
-import { useState } from "react";
 import Footer from "./Footer";
 
 const formatOrderTrees = (trees) => {
@@ -15,14 +14,30 @@ const formatOrderTrees = (trees) => {
     .join(", ");
 };
 
+const PAYMENT_CONFIRM_WINDOW_MS = 45_000;
+
 export default function Dashboard() {
 
   const routeId = useRouteId();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+
+  const justReturnedFromPayment = searchParams.get("payment") === "returned";
+  const [confirmWindowOpen, setConfirmWindowOpen] = useState(true);
+  useEffect(() => {
+    if (!justReturnedFromPayment) return undefined;
+    const timer = setTimeout(
+      () => setConfirmWindowOpen(false),
+      PAYMENT_CONFIRM_WINDOW_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [justReturnedFromPayment]);
+  const isConfirmingPayment = justReturnedFromPayment && confirmWindowOpen;
+  const refetchWhileConfirming = isConfirmingPayment ? 3000 : false;
 
   const userQuery = useQuery({
     queryKey: ["dashboard-user"],
@@ -44,6 +59,7 @@ export default function Dashboard() {
     queryKey: ["dashboard-orders", userId],
     enabled: Boolean(userId),
     retry: false,
+    refetchInterval: refetchWhileConfirming,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
@@ -63,6 +79,7 @@ export default function Dashboard() {
     queryKey: ["dashboard-donation-totals", userId],
     enabled: Boolean(userId),
     retry: false,
+    refetchInterval: refetchWhileConfirming,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("get_my_donation_totals");
       if (error) {
@@ -106,8 +123,8 @@ export default function Dashboard() {
     .filter(Boolean)
     .join("; ");
   const isDashboardLoading =
-    userQuery.isFetching ||
-    (Boolean(userId) && (ordersQuery.isFetching || totalsQuery.isFetching));
+    userQuery.isLoading ||
+    (Boolean(userId) && (ordersQuery.isLoading || totalsQuery.isLoading));
   const totalTreesDisplay =
     donationTotals?.totalTrees ?? (isDashboardLoading ? "…" : "—");
   const unionCouncilsDisplay =
@@ -121,7 +138,7 @@ export default function Dashboard() {
 
     if (error) {
       console.error("Error logging out:", error.message);
-      setLogoutError(error.message);
+      setLogoutError("Could not log out. Please try again.");
     } else {
       setIsProfileOpen(false);
       navigate("/");
@@ -260,6 +277,12 @@ export default function Dashboard() {
               {orders.length} orders
             </span>
           </div>
+          {isConfirmingPayment && (
+            <p role="status" className="text-sm text-primary font-semibold">
+              Payment received. We are confirming it with SafePay, and your
+              order will appear here in a few seconds.
+            </p>
+          )}
           {isDashboardLoading && (
             <p role="status" className="text-sm text-on-surface-variant">
               Loading dashboard data...

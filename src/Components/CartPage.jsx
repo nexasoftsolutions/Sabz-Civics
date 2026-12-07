@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Plus, Minus, MapPin, Trees } from "lucide-react";
+import { ArrowLeft, ArrowRight, Plus, Minus, Trees } from "lucide-react";
 import { Link, useNavigate, useLocation } from "react-router";
 import { useDispatch, useSelector } from "react-redux";
 import { changeCartItem } from "../store/cartSlice";
@@ -13,10 +13,14 @@ export default function CartPage() {
   const dispatch = useDispatch();
   const cartItems = useSelector((state) => state.cart.items);
 
-  const selectedArea = location.state?.unionCouncil || "";
-  const totalQty = cartItems.reduce((total, item) => total + item.qty, 0);
-  const totalPrice = cartItems.reduce((total, item) => total + item.qty * item.price,0,);
-  const selectedTrees = cartItems;
+  const toQty = (item) => Number(item.qty) || 0;
+  const toPrice = (item) => Number(item.price) || 0;
+
+  const totalQty = cartItems.reduce((total, item) => total + toQty(item), 0);
+  const totalPrice = cartItems.reduce(
+    (total, item) => total + toQty(item) * toPrice(item),
+    0,
+  );
 
   const adjustQty = (tree, delta) => {
     dispatch(changeCartItem({ tree, delta }));
@@ -24,10 +28,14 @@ export default function CartPage() {
 
   const handleContinue = () => {
     if (totalQty === 0) return;
+
+    const selectedTrees = cartItems
+      .filter((item) => toQty(item) > 0)
+      .map((item) => ({ ...item, qty: toQty(item), price: toPrice(item) }));
+
     navigate(`/select-area/${routeId}`, {
       state: {
         ...location.state,
-        unionCouncil: selectedArea,
         selectedTrees,
         totalQty,
         totalPrice,
@@ -105,8 +113,9 @@ export default function CartPage() {
             aria-label="Trees in your cart"
           >
             {cartItems.map((tree) => {
-              const qty = tree.qty;
-              const isFree = tree.price === 0;
+              const qty = toQty(tree);
+              const price = toPrice(tree);
+              const isFree = price === 0;
 
               return (
               <article
@@ -115,12 +124,14 @@ export default function CartPage() {
               >
                 <div className="grid grid-cols-[88px_1fr] lg:grid-cols-1 gap-3.5 sm:gap-4 items-center lg:items-stretch">
                   <div className="relative w-22 h-22 lg:w-full lg:h-44 rounded-xl overflow-hidden bg-surface-container-low shrink-0">
-                    <img
-                      src={tree.image_url}
-                      alt={`${tree.name} tree`}
-                      loading="lazy"
-                      className="w-full h-full object-cover"
-                    />
+                    {tree.image_url && (
+                      <img
+                        src={tree.image_url}
+                        alt={`${tree.name} tree`}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                    )}
                     <span
                       className={`hidden lg:inline-flex absolute top-3 right-3 px-3 py-1 rounded-full font-label text-xs font-bold tabular-nums shadow-sm ${
                         isFree
@@ -130,7 +141,7 @@ export default function CartPage() {
                     >
                       {isFree
                         ? "FREE"
-                        : `PKR ${tree.price.toLocaleString("en-US")}`}
+                        : `PKR ${price.toLocaleString("en-US")}`}
                     </span>
                   </div>
 
@@ -148,7 +159,7 @@ export default function CartPage() {
                       >
                         {isFree
                           ? "FREE"
-                          : `PKR ${tree.price.toLocaleString("en-US")}`}
+                          : `PKR ${price.toLocaleString("en-US")}`}
                       </span>
                     </div>
 
@@ -221,7 +232,11 @@ export default function CartPage() {
           </button>
         </div>
       </footer>
-      <Footer />
+
+      {/* Extra space so the fixed bar never covers the site footer. */}
+      <div className="pb-24">
+        <Footer />
+      </div>
     </div>
   );
 }

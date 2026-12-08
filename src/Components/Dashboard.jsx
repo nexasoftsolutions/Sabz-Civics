@@ -68,7 +68,7 @@ export default function Dashboard() {
       const { data, error } = await supabase
         .from("orders")
         .select(
-          "id, order_code, status, trees, tehsil, union_council, plant_in_name, occasion, created_at, payment_tracker, payment_trackers"
+          "id, order_code, status, trees, tehsil, union_council, plant_in_name, occasion, created_at"
         )
         .eq("user_id", userId)
         .in("status", ["Paid", "Confirmed", "Pending Payment"])
@@ -78,21 +78,11 @@ export default function Dashboard() {
       return data;
     },
   });
-  const pendingTrackerOrder = (ordersQuery.data || []).find(
-    (order) =>
-      order.status === "Pending Payment" &&
-      (order.payment_tracker ||
-        (Array.isArray(order.payment_trackers) &&
-          order.payment_trackers.length > 0)),
+  const pendingOrder = (ordersQuery.data || []).find(
+    (order) => order.status === "Pending Payment",
   );
-  const verifyOrderId = returnedOrderId || pendingTrackerOrder?.id || "";
-  const verifyTracker =
-    returnedTracker ||
-    pendingTrackerOrder?.payment_tracker ||
-    (Array.isArray(pendingTrackerOrder?.payment_trackers)
-      ? pendingTrackerOrder.payment_trackers.at(-1)
-      : "") ||
-    "";
+  const verifyOrderId = returnedOrderId || pendingOrder?.id || "";
+  const verifyTracker = returnedTracker || "";
   const paymentVerificationQuery = useQuery({
     queryKey: [
       "verify-returned-payment",
@@ -102,7 +92,7 @@ export default function Dashboard() {
     ],
     enabled: Boolean(
       userId &&
-        (justReturnedFromPayment || pendingTrackerOrder) &&
+        (justReturnedFromPayment || pendingOrder) &&
         (verifyOrderId || verifyTracker),
     ),
     retry: 2,
@@ -149,6 +139,9 @@ export default function Dashboard() {
     },
   });
 
+  const shouldRefreshPaymentData =
+    isConfirmingPayment &&
+    paymentVerificationQuery.data?.status !== "Paid";
   const totalsQuery = useQuery({
     queryKey: ["dashboard-donation-totals", userId],
     enabled: Boolean(userId),

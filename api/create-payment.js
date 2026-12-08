@@ -1,5 +1,6 @@
 import process from 'node:process';
 import { createClient } from '@supabase/supabase-js';
+import { readOrderTrackers } from './payment-match.js';
 
 const paymentMethods = new Set(['card', 'jazzcash', 'easypaisa']);
 
@@ -166,65 +167,49 @@ export default async function handler(req, res) {
     const adminSupabase = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data: currentOrder, error: currentError } = await adminSupabase
-      .from('orders')
-      .select('payment_trackers')
-      .eq('id', order.id)
-      .eq('user_id', user.id)
-      .maybeSingle();
-    let bindError = currentError;
-    if (!bindError) {
-      const trackers = [
-        ...(currentOrder?.payment_trackers ?? []),
+    const savedTrackers = await readOrderTrackers(
+      adminSupabase,
+      order.id,
+      user.id,
+    );
+    const trackerUpdate = {};
+    if (Object.hasOwn(savedTrackers, 'payment_tracker')) {
+      trackerUpdate.payment_tracker = trackerToken;
+    }
+    if (Object.hasOwn(savedTrackers, 'payment_trackers')) {
+      trackerUpdate.payment_trackers = [
+        ...(Array.isArray(savedTrackers.payment_trackers)
+          ? savedTrackers.payment_trackers
+          : []),
         trackerToken,
       ].slice(-10);
-      const payloads = [
-        {
-          payment_trackers: trackers,
-          payment_tracker: trackerToken,
-          payment_method: method,
-          payment_status: 'pending',
-          amount_pkr: amountPkr,
-        },
-        { payment_trackers: trackers, payment_tracker: trackerToken },
-        { payment_trackers: trackers },
-      ];
-      for (const payload of payloads) {
-        const saved = await adminSupabase
-          .from('orders')
-          .update(payload)
-          .eq('id', order.id)
-          .eq('user_id', user.id)
-          .eq('status', 'Pending Payment')
-          .select('id, payment_trackers')
-          .maybeSingle();
-        bindError = saved.error;
-        if (
-          !bindError &&
-          Array.isArray(saved.data?.payment_trackers) &&
-          saved.data.payment_trackers.includes(trackerToken)
-        ) {
-          break;
-        }
-        if (!bindError) {
-          bindError = new Error('The payment tracker was not stored on the order.');
-        }
-      }
     }
-    if (bindError) {
-      console.error('Could not save the payment tracker on the order:', bindError.message);
-      return res.status(500).json({
-        error:
-          safepayEnv === 'sandbox'
-            ? `Unable to start SafePay checkout. [debug] could not save tracker: ${bindError.message}`
-            : 'Unable to start SafePay checkout.',
-      });
+    if (Object.keys(trackerUpdate).length > 0) {
+      const { data: savedOrder, error: trackerSaveError } = await adminSupabase
+        .from('orders')
+        .update(trackerUpdate)
+        .eq('id', order.id)
+        .eq('user_id', user.id)
+        .eq('status', 'Pending Payment')
+        .select('id')
+        .maybeSingle();
+      if (trackerSaveError) throw trackerSaveError;
+      if (!savedOrder) {
+        return res.status(409).json({
+          error: 'Order changed before payment could start. Please retry.',
+        });
+      }
+    } else {
+      console.warn(
+        'Order has no payment tracker columns; SafePay metadata will be used to match the payment.',
+      );
     }
 
     // SafePay sends the shopper to redirect_url?tracker=track_...
     // A query string already on this URL is dropped, so the order is matched
     // from the tracker saved above.
     const successUrl = new URL(`/dashboard/${routeId}`, appUrl);
+    successUrl.searchParams.set('order', order.id);
     const cancelUrl = new URL(`/process-payment/${routeId}`, appUrl);
     cancelUrl.searchParams.set('payment', 'cancelled');
 

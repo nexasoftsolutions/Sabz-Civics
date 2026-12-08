@@ -86,8 +86,12 @@ export default async function handler(req, res) {
   const state =
     data?.state ||
     (data?.tracker && typeof data.tracker === 'object' ? data.tracker.state : '');
-  if (eventType !== 'payment.succeeded' || (state && state !== 'TRACKER_ENDED')) {
+  if (eventType !== 'payment.succeeded') {
     return res.status(200).json({ received: true });
+  }
+  if (state !== 'TRACKER_ENDED') {
+    console.error('SafePay payment.succeeded event is missing TRACKER_ENDED state.');
+    return res.status(400).json({ error: 'Payment event is not in a completed state.' });
   }
 
   const orderId =
@@ -111,6 +115,29 @@ export default async function handler(req, res) {
       });
       return res.status(500).json({ error: 'Order not found; retry webhook delivery.' });
     }
+    const metadataOrderId =
+      readOrderId(data?.metadata) ||
+      readOrderId(
+        data?.tracker && typeof data.tracker === 'object'
+          ? data.tracker.metadata
+          : undefined,
+      );
+    const orderIdentifiers = [order.id, order.order_code].filter(Boolean);
+    const savedTrackers = new Set(
+      Array.isArray(order.payment_trackers) ? order.payment_trackers : [],
+    );
+    if (order.payment_tracker) savedTrackers.add(order.payment_tracker);
+    if (
+      (metadataOrderId && !orderIdentifiers.includes(metadataOrderId)) ||
+      (!metadataOrderId && (!tracker || !savedTrackers.has(tracker)))
+    ) {
+      console.error('SafePay webhook payment does not match the selected order.', {
+        orderId: order.id,
+        metadataOrderId: metadataOrderId || null,
+        tracker: tracker || null,
+      });
+      return res.status(400).json({ error: 'Payment does not match this order.' });
+    }
     // Already processed (SafePay can deliver the same event more than once).
     if (order.status !== 'Pending Payment') {
       console.log('SafePay webhook: order is not pending, status =', order.status);
@@ -118,10 +145,9 @@ export default async function handler(req, res) {
     }
 
     // Safety check: the paid amount must match the order. SafePay may report
-    // it in rupees or in paisa, so accept either. A missing amount is logged,
-    // not rejected (the signature already proves the event came from SafePay).
+    // it in rupees or in paisa, so accept either.
     const amountMatches = paidAmountMatches(data, Number(order.total_price));
-    if (amountMatches === false) {
+    if (amountMatches !== true) {
       console.error('SafePay webhook amount mismatch:', {
         orderId: order.id,
         amount: data?.amount,
@@ -129,19 +155,16 @@ export default async function handler(req, res) {
       });
       return res.status(400).json({ error: 'Payment amount does not match order.' });
     }
-    if (amountMatches === null) {
-      console.warn('SafePay webhook: no readable amount in payload for order', order.id);
-    }
 
     const currency =
       data.currency ??
       (typeof data.amount === 'object' ? data.amount?.currency : undefined);
-    if (currency && currency !== 'PKR') {
+    if (currency !== 'PKR') {
       console.error('SafePay webhook currency mismatch:', currency);
       return res.status(400).json({ error: 'Payment currency does not match order.' });
     }
 
-    const updatedOrder = await markOrderPaid(supabase, order, tracker);
+    const updatedOrder = await markOrderPaid(supabase, order);
     if (!updatedOrder) {
       const currentOrder = await findOrderForPayment(supabase, { orderId: order.id });
       if (currentOrder?.status !== 'Paid') {

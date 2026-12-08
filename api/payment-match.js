@@ -14,10 +14,14 @@ export function readTrackerToken(value) {
 }
 
 function isMissingColumn(error) {
-  const message = `${error?.message || ''} ${error?.details || ''}`.toLowerCase();
+  const message = `${error?.message || ''} ${error?.details || ''} ${error?.hint || ''}`.toLowerCase();
   return (
     error?.code === '42703' ||
-    (message.includes('column') && message.includes('does not exist'))
+    error?.code === 'PGRST204' ||
+    (message.includes('column') &&
+      (message.includes('does not exist') ||
+        message.includes('not found') ||
+        message.includes('schema cache')))
   );
 }
 
@@ -63,19 +67,38 @@ export function normalizeReporterPayment(payload) {
   };
 }
 
-export async function findOrderForPayment(supabase, { orderId, tracker, userId }) {
-  const columns =
-    'id, user_id, total_price, status, payment_trackers, payment_tracker';
+const ORDER_COLUMNS = 'id, user_id, order_code, total_price, status';
 
+export async function readOrderTrackers(supabase, orderId, userId) {
+  const trackers = {};
+  for (const column of ['payment_tracker', 'payment_trackers']) {
+    let query = supabase.from('orders').select(column).eq('id', orderId);
+    if (userId) query = query.eq('user_id', userId);
+    const { data, error } = await query.maybeSingle();
+    if (error) {
+      if (isMissingColumn(error)) continue;
+      throw error;
+    }
+    if (data) trackers[column] = data[column];
+  }
+  return trackers;
+}
+
+export async function findOrderForPayment(supabase, { orderId, tracker, userId }) {
   const load = async (build) => {
     const { data, error } = await build(
-      supabase.from('orders').select(columns),
+      supabase.from('orders').select(ORDER_COLUMNS),
     ).maybeSingle();
     if (error) {
       if (isMissingColumn(error)) return null;
       throw error;
     }
-    return data;
+    if (!data) return null;
+
+    return {
+      ...data,
+      ...(await readOrderTrackers(supabase, data.id, userId)),
+    };
   };
 
   const withUser = (query) => (userId ? query.eq('user_id', userId) : query);
@@ -97,7 +120,7 @@ export async function findOrderForPayment(supabase, { orderId, tracker, userId }
   return load((query) => withUser(query.contains('payment_trackers', [tracker])));
 }
 
-export async function markOrderPaid(supabase, order, tracker) {
+export async function markOrderPaid(supabase, order) {
   const { data: updated, error } = await supabase
     .from('orders')
     .update({ status: 'Paid' })
@@ -106,25 +129,6 @@ export async function markOrderPaid(supabase, order, tracker) {
     .select('id')
     .maybeSingle();
   if (error) throw error;
-
-  const extras = {
-    payment_status: 'paid',
-    amount_pkr: order.total_price,
-  };
-  if (tracker) {
-    extras.payment_tracker = tracker;
-    extras.transaction_ref = tracker;
-  }
-  const { error: extraError } = await supabase
-    .from('orders')
-    .update(extras)
-    .eq('id', order.id);
-  if (extraError) {
-    console.error(
-      'Order marked Paid, but payment columns were not updated:',
-      extraError.message,
-    );
-  }
 
   return updated;
 }

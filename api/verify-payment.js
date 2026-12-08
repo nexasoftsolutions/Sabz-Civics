@@ -59,11 +59,56 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: 'Your sign-in session is invalid.' });
     }
 
-    const order = await findOrderForPayment(userSupabase, {
+    let order = await findOrderForPayment(userSupabase, {
       orderId,
       tracker: requestedTracker,
       userId: user.id,
     });
+    let preloadedTracker = '';
+    let preloadedPayment = null;
+    if (!order && requestedTracker) {
+      const response = await fetch(
+        `${safepayApi}/reporter/api/v1/payments/${encodeURIComponent(requestedTracker)}`,
+        {
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-SFPY-MERCHANT-SECRET': safepaySecret,
+          },
+        },
+      );
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        console.error(
+          'SafePay payment status lookup failed with HTTP status:',
+          response.status,
+          result?.status?.message || result?.message || 'No gateway message.',
+        );
+        return res.status(502).json({
+          error: `SafePay status lookup failed (HTTP ${response.status}).`,
+        });
+      }
+
+      preloadedPayment = normalizeReporterPayment(result);
+      if (!preloadedPayment || preloadedPayment.token !== requestedTracker) {
+        return res.status(502).json({
+          error: 'SafePay returned an unexpected payment status response.',
+        });
+      }
+      const metadataOrderId = readOrderId(preloadedPayment.metadata);
+      if (!metadataOrderId) {
+        return res.status(404).json({
+          error: 'Could not match this SafePay payment to an order.',
+        });
+      }
+
+      order = await findOrderForPayment(userSupabase, {
+        orderId: metadataOrderId,
+        userId: user.id,
+      });
+      if (!order) return res.status(404).json({ error: 'Order not found.' });
+      preloadedTracker = requestedTracker;
+    }
     if (!order) return res.status(404).json({ error: 'Order not found.' });
 
     if (order.status === 'Paid' || order.status === 'Confirmed') {
@@ -98,40 +143,41 @@ export default async function handler(req, res) {
     let lastGatewayMessage = '';
 
     for (const tracker of candidates) {
-      const paymentResponse = await fetch(
-        `${safepayApi}/reporter/api/v1/payments/${encodeURIComponent(tracker)}`,
-        {
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            'X-SFPY-MERCHANT-SECRET': safepaySecret,
-          },
-        },
-      );
-      const paymentResult = await paymentResponse.json().catch(() => null);
-
-      if (!paymentResponse.ok) {
-        lastLookupStatus = paymentResponse.status;
-        const gatewayMessage =
-          paymentResult?.status?.message || paymentResult?.message;
-        lastGatewayMessage =
-          typeof gatewayMessage === 'string'
-            ? gatewayMessage.replace(/[\r\n]/g, ' ').slice(0, 180)
-            : '';
-        console.error(
-          'SafePay payment status lookup failed with HTTP status:',
-          paymentResponse.status,
-          lastGatewayMessage || 'No gateway message.',
-        );
-        continue;
-      }
-
-      const payment = normalizeReporterPayment(paymentResult);
+      let payment =
+        tracker === preloadedTracker ? preloadedPayment : null;
       if (!payment) {
-        console.error(
-          'SafePay payment status response had an unexpected shape. Data keys:',
-          Object.keys(paymentResult?.data || {}),
+        const paymentResponse = await fetch(
+          `${safepayApi}/reporter/api/v1/payments/${encodeURIComponent(tracker)}`,
+          {
+            headers: {
+              Accept: 'application/json',
+              'Content-Type': 'application/json',
+              'X-SFPY-MERCHANT-SECRET': safepaySecret,
+            },
+          },
         );
+        const paymentResult = await paymentResponse.json().catch(() => null);
+
+        if (!paymentResponse.ok) {
+          lastLookupStatus = paymentResponse.status;
+          const gatewayMessage =
+            paymentResult?.status?.message || paymentResult?.message;
+          lastGatewayMessage =
+            typeof gatewayMessage === 'string'
+              ? gatewayMessage.replace(/[\r\n]/g, ' ').slice(0, 180)
+              : '';
+          console.error(
+            'SafePay payment status lookup failed with HTTP status:',
+            paymentResponse.status,
+            lastGatewayMessage || 'No gateway message.',
+          );
+          continue;
+        }
+
+        payment = normalizeReporterPayment(paymentResult);
+      }
+      if (!payment) {
+        console.error('SafePay payment status response was missing a tracker:', tracker);
         continue;
       }
 
@@ -140,7 +186,9 @@ export default async function handler(req, res) {
       if (payment.state !== 'TRACKER_ENDED') continue;
       const metadataOrderId = readOrderId(payment.metadata);
       const linkedToOrder =
-        knownTrackers.has(tracker) || metadataOrderId === order.id;
+        knownTrackers.has(tracker) ||
+        metadataOrderId === order.id ||
+        metadataOrderId === order.order_code;
       if (!linkedToOrder) continue;
       const amountMatches = paidAmountMatches(payment, Number(order.total_price));
       if (amountMatches !== true) {
@@ -172,7 +220,7 @@ export default async function handler(req, res) {
     const adminSupabase = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const updatedOrder = await markOrderPaid(adminSupabase, order, paidTracker);
+    const updatedOrder = await markOrderPaid(adminSupabase, order);
     if (!updatedOrder) {
       const latestOrder = await findOrderForPayment(userSupabase, {
         orderId: order.id,

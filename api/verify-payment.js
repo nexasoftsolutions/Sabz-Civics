@@ -13,12 +13,15 @@ function paymentAmountMatches(paymentData, expectedPkr) {
     purchaseTotals?.base_amount,
   ].filter(Boolean);
 
-  return amounts.some(
-    (amount) =>
+  return amounts.some((amount) => {
+    const value = Number(amount.amount);
+    return (
       amount.currency === 'PKR' &&
-      Number.isFinite(Number(amount.amount)) &&
-      Math.round(Number(amount.amount)) === Math.round(expectedPkr * 100),
-  );
+      Number.isFinite(value) &&
+      (Math.abs(value - expectedPkr) < 0.01 ||
+        Math.round(value) === Math.round(expectedPkr * 100))
+    );
+  });
 }
 
 export default async function handler(req, res) {
@@ -34,8 +37,8 @@ export default async function handler(req, res) {
   if (!accessToken) {
     return res.status(401).json({ error: 'Sign in to verify payment.' });
   }
-  if (!orderId || !requestedTracker) {
-    return res.status(400).json({ error: 'Order and payment tracker are required.' });
+  if (!orderId) {
+    return res.status(400).json({ error: 'Order is required.' });
   }
 
   const supabaseUrl =
@@ -67,13 +70,12 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: 'Your sign-in session is invalid.' });
     }
 
-    let orderQuery = userSupabase
+    const { data: order, error: orderError } = await userSupabase
       .from('orders')
-      .select('id, user_id, total_price, status')
-      .eq('user_id', user.id);
-    orderQuery = orderQuery.eq('id', orderId);
-
-    const { data: order, error: orderError } = await orderQuery.maybeSingle();
+      .select('id, user_id, total_price, status, payment_tracker')
+      .eq('user_id', user.id)
+      .eq('id', orderId)
+      .maybeSingle();
     if (orderError) throw orderError;
     if (!order) return res.status(404).json({ error: 'Order not found.' });
 
@@ -84,7 +86,13 @@ export default async function handler(req, res) {
       return res.status(409).json({ error: 'Order is not awaiting payment.' });
     }
 
-    const tracker = requestedTracker;
+    const tracker = order.payment_tracker;
+    if (!tracker) {
+      return res.status(409).json({ error: 'No payment was started for this order.' });
+    }
+    if (requestedTracker && requestedTracker !== tracker) {
+      return res.status(409).json({ error: 'Payment does not belong to this order.' });
+    }
 
     const paymentResponse = await fetch(
       `${safepayApi}/reporter/api/v1/payments/${encodeURIComponent(tracker)}`,

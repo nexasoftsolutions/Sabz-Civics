@@ -39,6 +39,7 @@ export default async function handler(req, res) {
     process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const supabaseAnonKey =
     process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const safepaySecret = process.env.SAFEPAY_SECRET_KEY;
   const safepayApiKey = process.env.SAFEPAY_API_KEY;
   const safepayEnv =
@@ -48,6 +49,7 @@ export default async function handler(req, res) {
   if (
     !supabaseUrl ||
     !supabaseAnonKey ||
+    !serviceRoleKey ||
     !safepaySecret ||
     !safepayApiKey
   ) {
@@ -124,7 +126,6 @@ export default async function handler(req, res) {
         merchant_api_key: safepayApiKey,
         intent: 'CYBERSOURCE',
         mode: 'payment',
-        // Confirm in the sandbox that SafePay expects the smallest unit (paisa).
         amount: Math.round(amountPkr * 100),
         currency: 'PKR',
         metadata: { order_id: orderId },
@@ -160,6 +161,20 @@ export default async function handler(req, res) {
         authResponse.status,
       );
       return res.status(502).json({ error: 'SafePay could not authorize this checkout.' });
+    }
+
+    const adminSupabase = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { error: bindError } = await adminSupabase
+      .from('orders')
+      .update({ payment_tracker: trackerToken })
+      .eq('id', order.id)
+      .eq('user_id', user.id)
+      .eq('status', 'Pending Payment');
+    if (bindError) {
+      console.error('Could not save the payment tracker on the order:', bindError.message);
+      return res.status(500).json({ error: 'Unable to start SafePay checkout.' });
     }
 
     const successUrl = new URL(`/dashboard/${routeId}`, appUrl);

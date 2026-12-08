@@ -178,12 +178,38 @@ export default async function handler(req, res) {
         ...(currentOrder?.payment_trackers ?? []),
         trackerToken,
       ].slice(-10);
-      ({ error: bindError } = await adminSupabase
-        .from('orders')
-        .update({ payment_trackers: trackers })
-        .eq('id', order.id)
-        .eq('user_id', user.id)
-        .eq('status', 'Pending Payment'));
+      const payloads = [
+        {
+          payment_trackers: trackers,
+          payment_tracker: trackerToken,
+          payment_method: method,
+          payment_status: 'pending',
+          amount_pkr: amountPkr,
+        },
+        { payment_trackers: trackers, payment_tracker: trackerToken },
+        { payment_trackers: trackers },
+      ];
+      for (const payload of payloads) {
+        const saved = await adminSupabase
+          .from('orders')
+          .update(payload)
+          .eq('id', order.id)
+          .eq('user_id', user.id)
+          .eq('status', 'Pending Payment')
+          .select('id, payment_trackers')
+          .maybeSingle();
+        bindError = saved.error;
+        if (
+          !bindError &&
+          Array.isArray(saved.data?.payment_trackers) &&
+          saved.data.payment_trackers.includes(trackerToken)
+        ) {
+          break;
+        }
+        if (!bindError) {
+          bindError = new Error('The payment tracker was not stored on the order.');
+        }
+      }
     }
     if (bindError) {
       console.error('Could not save the payment tracker on the order:', bindError.message);
@@ -195,10 +221,10 @@ export default async function handler(req, res) {
       });
     }
 
+    // SafePay sends the shopper to redirect_url?tracker=track_...
+    // A query string already on this URL is dropped, so the order is matched
+    // from the tracker saved above.
     const successUrl = new URL(`/dashboard/${routeId}`, appUrl);
-    successUrl.searchParams.set('payment', 'returned');
-    successUrl.searchParams.set('order', order.id);
-    successUrl.searchParams.set('tracker', trackerToken);
     const cancelUrl = new URL(`/process-payment/${routeId}`, appUrl);
     cancelUrl.searchParams.set('payment', 'cancelled');
 

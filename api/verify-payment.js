@@ -1,28 +1,17 @@
 import process from 'node:process';
 import { createClient } from '@supabase/supabase-js';
+import {
+  findOrderForPayment,
+  markOrderPaid,
+  normalizeReporterPayment,
+  paidAmountMatches,
+  readOrderId,
+} from './payment-match.js';
 
 const SAFEPAY_ENVIRONMENTS = {
   sandbox: 'https://sandbox.api.getsafepay.com',
   production: 'https://api.getsafepay.com',
 };
-
-function paymentAmountMatches(paymentData, expectedPkr) {
-  const purchaseTotals = paymentData?.tracker?.purchase_totals;
-  const amounts = [
-    purchaseTotals?.quote_amount,
-    purchaseTotals?.base_amount,
-  ].filter(Boolean);
-
-  return amounts.some((amount) => {
-    const value = Number(amount.amount);
-    return (
-      amount.currency === 'PKR' &&
-      Number.isFinite(value) &&
-      (Math.abs(value - expectedPkr) < 0.01 ||
-        Math.round(value) === Math.round(expectedPkr * 100))
-    );
-  });
-}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -37,7 +26,7 @@ export default async function handler(req, res) {
   if (!accessToken) {
     return res.status(401).json({ error: 'Sign in to verify payment.' });
   }
-  if (!orderId) {
+  if (!orderId && !requestedTracker) {
     return res.status(400).json({ error: 'Order is required.' });
   }
 
@@ -70,13 +59,11 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: 'Your sign-in session is invalid.' });
     }
 
-    const { data: order, error: orderError } = await userSupabase
-      .from('orders')
-      .select('id, user_id, total_price, status, payment_trackers')
-      .eq('user_id', user.id)
-      .eq('id', orderId)
-      .maybeSingle();
-    if (orderError) throw orderError;
+    const order = await findOrderForPayment(userSupabase, {
+      orderId,
+      tracker: requestedTracker,
+      userId: user.id,
+    });
     if (!order) return res.status(404).json({ error: 'Order not found.' });
 
     if (order.status === 'Paid' || order.status === 'Confirmed') {
@@ -89,18 +76,20 @@ export default async function handler(req, res) {
     const savedTrackers = Array.isArray(order.payment_trackers)
       ? order.payment_trackers
       : [];
-    if (savedTrackers.length === 0) {
-      return res.status(409).json({ error: 'No payment was started for this order.' });
-    }
-    if (requestedTracker && !savedTrackers.includes(requestedTracker)) {
-      return res.status(409).json({ error: 'Payment does not belong to this order.' });
-    }
+    const knownTrackers = new Set(savedTrackers);
+    if (order.payment_tracker) knownTrackers.add(order.payment_tracker);
     const candidates = [
       ...new Set([
         ...(requestedTracker ? [requestedTracker] : []),
         ...[...savedTrackers].reverse(),
+        ...(order.payment_tracker ? [order.payment_tracker] : []),
       ]),
-    ].slice(0, 5);
+    ]
+      .filter(Boolean)
+      .slice(0, 5);
+    if (candidates.length === 0) {
+      return res.status(409).json({ error: 'No payment was started for this order.' });
+    }
 
     let paidTracker = '';
     let amountMismatch = false;
@@ -136,7 +125,9 @@ export default async function handler(req, res) {
         );
         continue;
       }
-      if (!paymentResult?.data?.tracker) {
+
+      const payment = normalizeReporterPayment(paymentResult);
+      if (!payment) {
         console.error(
           'SafePay payment status response had an unexpected shape. Data keys:',
           Object.keys(paymentResult?.data || {}),
@@ -145,12 +136,18 @@ export default async function handler(req, res) {
       }
 
       successfulLookups += 1;
-      const paymentData = paymentResult.data;
-      if (paymentData.tracker.token !== tracker) continue;
-      if (paymentData.tracker.state !== 'TRACKER_ENDED') continue;
-      if (!paymentAmountMatches(paymentData, Number(order.total_price))) {
-        console.error('SafePay payment verification amount mismatch:', order.id);
-        amountMismatch = true;
+      if (payment.token !== tracker) continue;
+      if (payment.state !== 'TRACKER_ENDED') continue;
+      const metadataOrderId = readOrderId(payment.metadata);
+      const linkedToOrder =
+        knownTrackers.has(tracker) || metadataOrderId === order.id;
+      if (!linkedToOrder) continue;
+      const amountMatches = paidAmountMatches(payment, Number(order.total_price));
+      if (amountMatches !== true) {
+        if (amountMatches === false) {
+          console.error('SafePay payment verification amount mismatch:', order.id);
+          amountMismatch = true;
+        }
         continue;
       }
 
@@ -175,23 +172,12 @@ export default async function handler(req, res) {
     const adminSupabase = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data: updatedOrder, error: updateError } = await adminSupabase
-      .from('orders')
-      .update({ status: 'Paid' })
-      .eq('id', order.id)
-      .eq('user_id', user.id)
-      .eq('status', 'Pending Payment')
-      .select('id')
-      .maybeSingle();
-
-    if (updateError) throw updateError;
+    const updatedOrder = await markOrderPaid(adminSupabase, order, paidTracker);
     if (!updatedOrder) {
-      const { data: latestOrder, error: latestOrderError } = await userSupabase
-        .from('orders')
-        .select('status')
-        .eq('id', order.id)
-        .maybeSingle();
-      if (latestOrderError) throw latestOrderError;
+      const latestOrder = await findOrderForPayment(userSupabase, {
+        orderId: order.id,
+        userId: user.id,
+      });
       if (latestOrder?.status !== 'Paid') {
         throw new Error('Order status was not updated after payment verification.');
       }

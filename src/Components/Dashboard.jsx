@@ -27,9 +27,11 @@ export default function Dashboard() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
 
-  const justReturnedFromPayment = searchParams.get("payment") === "returned";
   const returnedOrderId = searchParams.get("order");
   const returnedTracker = searchParams.get("tracker");
+  // SafePay redirects to /dashboard/:id?tracker=track_... and drops other params.
+  const justReturnedFromPayment =
+    searchParams.get("payment") === "returned" || Boolean(returnedTracker);
   const [confirmWindowOpen, setConfirmWindowOpen] = useState(true);
   useEffect(() => {
     if (!justReturnedFromPayment) return undefined;
@@ -57,17 +59,51 @@ export default function Dashboard() {
   });
 
   const userId = userQuery.data?.id;
+  const ordersQuery = useQuery({
+    queryKey: ["dashboard-orders", userId],
+    enabled: Boolean(userId),
+    retry: false,
+    refetchInterval: isConfirmingPayment ? 3000 : false,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("orders")
+        .select(
+          "id, order_code, status, trees, tehsil, union_council, plant_in_name, occasion, created_at, payment_tracker, payment_trackers"
+        )
+        .eq("user_id", userId)
+        .in("status", ["Paid", "Confirmed", "Pending Payment"])
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+      return data;
+    },
+  });
+  const pendingTrackerOrder = (ordersQuery.data || []).find(
+    (order) =>
+      order.status === "Pending Payment" &&
+      (order.payment_tracker ||
+        (Array.isArray(order.payment_trackers) &&
+          order.payment_trackers.length > 0)),
+  );
+  const verifyOrderId = returnedOrderId || pendingTrackerOrder?.id || "";
+  const verifyTracker =
+    returnedTracker ||
+    pendingTrackerOrder?.payment_tracker ||
+    (Array.isArray(pendingTrackerOrder?.payment_trackers)
+      ? pendingTrackerOrder.payment_trackers.at(-1)
+      : "") ||
+    "";
   const paymentVerificationQuery = useQuery({
     queryKey: [
       "verify-returned-payment",
       userId,
-      returnedOrderId,
-      returnedTracker,
+      verifyOrderId,
+      verifyTracker,
     ],
     enabled: Boolean(
-      justReturnedFromPayment &&
-        userId &&
-        (returnedOrderId || returnedTracker),
+      userId &&
+        (justReturnedFromPayment || pendingTrackerOrder) &&
+        (verifyOrderId || verifyTracker),
     ),
     retry: 2,
     refetchInterval: (query) =>
@@ -91,8 +127,8 @@ export default function Dashboard() {
           Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify({
-          orderId: returnedOrderId || undefined,
-          tracker: returnedTracker || undefined,
+          orderId: verifyOrderId || undefined,
+          tracker: verifyTracker || undefined,
         }),
       });
       const result = await response.json().catch(() => null);
@@ -110,29 +146,6 @@ export default function Dashboard() {
         ]);
       }
       return result;
-    },
-  });
-
-  const shouldRefreshPaymentData =
-    isConfirmingPayment &&
-    paymentVerificationQuery.data?.status !== "Paid";
-  const ordersQuery = useQuery({
-    queryKey: ["dashboard-orders", userId],
-    enabled: Boolean(userId),
-    retry: false,
-    refetchInterval: shouldRefreshPaymentData ? 3000 : false,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("orders")
-        .select(
-          "id, order_code, status, trees, tehsil, union_council, plant_in_name, occasion, created_at"
-        )
-        .eq("user_id", userId)
-        .in("status", ["Paid", "Confirmed"])
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-      return data;
     },
   });
 
@@ -403,7 +416,9 @@ export default function Dashboard() {
                       className={`px-3 py-1 rounded-full font-label text-xs font-semibold ${
                         order.status === "Paid"
                           ? "bg-primary-container text-on-primary-container"
-                          : "bg-secondary-container text-on-secondary-container"
+                          : order.status === "Pending Payment"
+                            ? "bg-surface-container-low text-on-surface-variant"
+                            : "bg-secondary-container text-on-secondary-container"
                       }`}
                     >
                       {order.status}
@@ -453,13 +468,19 @@ export default function Dashboard() {
                 </div>
 
                 <footer className="pt-3 border-t border-outline-variant">
-                  <Link
-                    to={`/thankyou/${routeId}?order=${order.id}`}
-                    className="w-full inline-flex items-center justify-center gap-2 min-h-11 px-4 py-2.5 rounded-xl bg-primary-container text-on-primary-container hover:bg-primary hover:text-on-primary font-label text-xs sm:text-sm font-semibold transition-colors duration-150"
-                  >
-                    <Download className="w-4 h-4" aria-hidden="true" />
-                    <span>View / Download Certificate</span>
-                  </Link>
+                  {order.status === "Pending Payment" ? (
+                    <p className="font-label text-xs sm:text-sm font-semibold text-on-surface-variant">
+                      Waiting for SafePay to confirm this payment.
+                    </p>
+                  ) : (
+                    <Link
+                      to={`/thankyou/${routeId}?order=${order.id}`}
+                      className="w-full inline-flex items-center justify-center gap-2 min-h-11 px-4 py-2.5 rounded-xl bg-primary-container text-on-primary-container hover:bg-primary hover:text-on-primary font-label text-xs sm:text-sm font-semibold transition-colors duration-150"
+                    >
+                      <Download className="w-4 h-4" aria-hidden="true" />
+                      <span>View / Download Certificate</span>
+                    </Link>
+                  )}
                 </footer>
               </article>
             ))}

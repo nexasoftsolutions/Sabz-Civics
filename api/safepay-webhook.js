@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import process from 'node:process';
 import { createClient } from '@supabase/supabase-js';
 
+// We need the raw request body to verify SafePay's signature.
 export const config = { api: { bodyParser: false } };
 
 async function readRawBody(req) {
@@ -59,8 +60,16 @@ export default async function handler(req, res) {
     return res.status(403).json({ error: 'Invalid signature.' });
   }
 
-  console.log('SafePay webhook received:', event?.type, data?.state);
+  console.log('SafePay webhook received:', {
+    type: event?.type,
+    state: data?.state,
+    metadata: data?.metadata,
+    amount: data?.amount,
+    currency: data?.currency,
+    keys: Object.keys(data || {}),
+  });
 
+  // SafePay marks captured payments with payment.succeeded and TRACKER_ENDED.
   if (event?.type !== 'payment.succeeded' || data?.state !== 'TRACKER_ENDED') {
     return res.status(200).json({ received: true });
   }
@@ -89,11 +98,16 @@ export default async function handler(req, res) {
       });
       return res.status(500).json({ error: 'Order not found; retry webhook delivery.' });
     }
+    // Already processed (SafePay can deliver the same event more than once).
     if (order.status !== 'Pending Payment') {
       console.log('SafePay webhook: order is not pending, status =', order.status);
       return res.status(200).json({ received: true });
     }
 
+    // Safety check: the paid amount must match the order. SafePay may report
+    // it in rupees or in paisa, so accept either. The payload shape differs
+    // between versions, so a missing amount or currency is logged, not rejected
+    // (the signature already proves the event came from SafePay).
     const rawAmount =
       typeof data.amount === 'object' ? data.amount?.amount : data.amount;
     const paidAmount = Number(rawAmount);
@@ -146,6 +160,7 @@ export default async function handler(req, res) {
     console.log('SafePay webhook: order marked Paid:', order.id);
     return res.status(200).json({ received: true });
   } catch (error) {
+    // A non-2xx response makes SafePay retry the delivery.
     console.error('SafePay webhook could not update the order:', error);
     return res.status(500).json({ error: 'Could not update the order.' });
   }

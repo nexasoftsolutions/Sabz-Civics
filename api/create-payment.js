@@ -126,6 +126,7 @@ export default async function handler(req, res) {
         merchant_api_key: safepayApiKey,
         intent: 'CYBERSOURCE',
         mode: 'payment',
+        // Smallest unit (paisa): SafePay's checkout showed Rs. 300.00 for 30000.
         amount: Math.round(amountPkr * 100),
         currency: 'PKR',
         metadata: { order_id: orderId },
@@ -163,6 +164,9 @@ export default async function handler(req, res) {
       return res.status(502).json({ error: 'SafePay could not authorize this checkout.' });
     }
 
+    // Bind this payment tracker to this order on the server. Verification later
+    // uses the saved tracker, so one payment can only ever confirm one order.
+    // Needs the `payment_tracker` column (see the SQL in the chat).
     const adminSupabase = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
@@ -174,7 +178,12 @@ export default async function handler(req, res) {
       .eq('status', 'Pending Payment');
     if (bindError) {
       console.error('Could not save the payment tracker on the order:', bindError.message);
-      return res.status(500).json({ error: 'Unable to start SafePay checkout.' });
+      return res.status(500).json({
+        error:
+          safepayEnv === 'sandbox'
+            ? `Unable to start SafePay checkout. [debug] could not save tracker: ${bindError.message}`
+            : 'Unable to start SafePay checkout.',
+      });
     }
 
     const successUrl = new URL(`/dashboard/${routeId}`, appUrl);
@@ -196,6 +205,11 @@ export default async function handler(req, res) {
     return res.status(200).json({ checkoutUrl: checkoutUrl.toString() });
   } catch (error) {
     console.error('Unable to create SafePay checkout:', error);
-    return res.status(500).json({ error: 'Unable to start SafePay checkout.' });
+    return res.status(500).json({
+      error:
+        safepayEnv === 'sandbox'
+          ? `Unable to start SafePay checkout. [debug] ${error?.message || error}`
+          : 'Unable to start SafePay checkout.',
+    });
   }
 }

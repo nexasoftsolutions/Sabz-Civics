@@ -205,9 +205,6 @@ export default async function handler(req, res) {
       );
     }
 
-    // SafePay sends the shopper to redirect_url?tracker=track_...
-    // A query string already on this URL is dropped, so the order is matched
-    // from the tracker saved above.
     const successUrl = new URL(`/dashboard/${routeId}`, appUrl);
     successUrl.searchParams.set('order', order.id);
     const cancelUrl = new URL(`/process-payment/${routeId}`, appUrl);

@@ -44,7 +44,6 @@ export function paidAmountMatches(payment, expectedPkr) {
   });
 }
 
-// SafePay's reporter sometimes nests the tracker and sometimes returns it flat.
 export function normalizeReporterPayment(payload) {
   const data = payload?.data ?? payload;
   if (!data || typeof data !== 'object') return null;

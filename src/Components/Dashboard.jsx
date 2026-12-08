@@ -1,9 +1,9 @@
 import { Trees, LogOut, Plus, Leaf, Download, MapPin, Calendar } from "lucide-react";
 import { useNavigate, useSearchParams, Link } from "react-router";
-import { useRouteId } from "../hooks/useRouteId";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useRouteId } from "../hooks/useRouteId";
 import { supabase } from "../lib/supaBaseClient";
+import { useEffect, useState } from "react";
 import ProfileMenu from "./ProfileMenu";
 import Footer from "./Footer";
 
@@ -29,7 +29,6 @@ export default function Dashboard() {
 
   const returnedOrderId = searchParams.get("order");
   const returnedTracker = searchParams.get("tracker");
-  // SafePay redirects to /dashboard/:id?tracker=track_... and drops other params.
   const justReturnedFromPayment =
     searchParams.get("payment") === "returned" || Boolean(returnedTracker);
   const [confirmWindowOpen, setConfirmWindowOpen] = useState(true);

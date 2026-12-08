@@ -10,7 +10,6 @@ import {
   readTrackerToken,
 } from './payment-match.js';
 
-// We need the raw request body to verify SafePay's signature.
 export const config = { api: { bodyParser: false } };
 
 async function readRawBody(req) {

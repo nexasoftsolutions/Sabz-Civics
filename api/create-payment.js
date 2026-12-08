@@ -126,7 +126,6 @@ export default async function handler(req, res) {
         merchant_api_key: safepayApiKey,
         intent: 'CYBERSOURCE',
         mode: 'payment',
-        // Smallest unit (paisa): SafePay's checkout showed Rs. 300.00 for 30000.
         amount: Math.round(amountPkr * 100),
         currency: 'PKR',
         metadata: { order_id: orderId },
@@ -164,18 +163,28 @@ export default async function handler(req, res) {
       return res.status(502).json({ error: 'SafePay could not authorize this checkout.' });
     }
 
-    // Bind this payment tracker to this order on the server. Verification later
-    // uses the saved tracker, so one payment can only ever confirm one order.
-    // Needs the `payment_tracker` column (see the SQL in the chat).
     const adminSupabase = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { error: bindError } = await adminSupabase
+    const { data: currentOrder, error: currentError } = await adminSupabase
       .from('orders')
-      .update({ payment_tracker: trackerToken })
+      .select('payment_trackers')
       .eq('id', order.id)
       .eq('user_id', user.id)
-      .eq('status', 'Pending Payment');
+      .maybeSingle();
+    let bindError = currentError;
+    if (!bindError) {
+      const trackers = [
+        ...(currentOrder?.payment_trackers ?? []),
+        trackerToken,
+      ].slice(-10);
+      ({ error: bindError } = await adminSupabase
+        .from('orders')
+        .update({ payment_trackers: trackers })
+        .eq('id', order.id)
+        .eq('user_id', user.id)
+        .eq('status', 'Pending Payment'));
+    }
     if (bindError) {
       console.error('Could not save the payment tracker on the order:', bindError.message);
       return res.status(500).json({

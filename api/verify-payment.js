@@ -72,7 +72,7 @@ export default async function handler(req, res) {
 
     const { data: order, error: orderError } = await userSupabase
       .from('orders')
-      .select('id, user_id, total_price, status, payment_tracker')
+      .select('id, user_id, total_price, status, payment_trackers')
       .eq('user_id', user.id)
       .eq('id', orderId)
       .maybeSingle();
@@ -86,61 +86,90 @@ export default async function handler(req, res) {
       return res.status(409).json({ error: 'Order is not awaiting payment.' });
     }
 
-    const tracker = order.payment_tracker;
-    if (!tracker) {
+    const savedTrackers = Array.isArray(order.payment_trackers)
+      ? order.payment_trackers
+      : [];
+    if (savedTrackers.length === 0) {
       return res.status(409).json({ error: 'No payment was started for this order.' });
     }
-    if (requestedTracker && requestedTracker !== tracker) {
+    if (requestedTracker && !savedTrackers.includes(requestedTracker)) {
       return res.status(409).json({ error: 'Payment does not belong to this order.' });
     }
+    const candidates = [
+      ...new Set([
+        ...(requestedTracker ? [requestedTracker] : []),
+        ...[...savedTrackers].reverse(),
+      ]),
+    ].slice(0, 5);
 
-    const paymentResponse = await fetch(
-      `${safepayApi}/reporter/api/v1/payments/${encodeURIComponent(tracker)}`,
-      {
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          'X-SFPY-MERCHANT-SECRET': safepaySecret,
+    let paidTracker = '';
+    let amountMismatch = false;
+    let successfulLookups = 0;
+    let lastLookupStatus = 0;
+    let lastGatewayMessage = '';
+
+    for (const tracker of candidates) {
+      const paymentResponse = await fetch(
+        `${safepayApi}/reporter/api/v1/payments/${encodeURIComponent(tracker)}`,
+        {
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-SFPY-MERCHANT-SECRET': safepaySecret,
+          },
         },
-      },
-    );
-    const paymentResult = await paymentResponse.json().catch(() => null);
-    if (!paymentResponse.ok) {
-      const gatewayMessage =
-        paymentResult?.status?.message || paymentResult?.message;
-      const safeGatewayMessage =
-        typeof gatewayMessage === 'string'
-          ? gatewayMessage.replace(/[\r\n]/g, ' ').slice(0, 180)
-          : '';
-      console.error(
-        'SafePay payment status lookup failed with HTTP status:',
-        paymentResponse.status,
-        safeGatewayMessage || 'No gateway message.',
       );
-      return res.status(502).json({
-        error: `SafePay status lookup failed (HTTP ${paymentResponse.status})${safeGatewayMessage ? `: ${safeGatewayMessage}` : ''}. Check that SAFEPAY_ENV and SAFEPAY_SECRET_KEY belong to the same SafePay environment.`,
-      });
-    }
-    if (!paymentResult?.data?.tracker) {
-      console.error(
-        'SafePay payment status response had an unexpected shape. Data keys:',
-        Object.keys(paymentResult?.data || {}),
-      );
-      return res.status(502).json({
-        error: 'SafePay returned an unexpected payment status response.',
-      });
+      const paymentResult = await paymentResponse.json().catch(() => null);
+
+      if (!paymentResponse.ok) {
+        lastLookupStatus = paymentResponse.status;
+        const gatewayMessage =
+          paymentResult?.status?.message || paymentResult?.message;
+        lastGatewayMessage =
+          typeof gatewayMessage === 'string'
+            ? gatewayMessage.replace(/[\r\n]/g, ' ').slice(0, 180)
+            : '';
+        console.error(
+          'SafePay payment status lookup failed with HTTP status:',
+          paymentResponse.status,
+          lastGatewayMessage || 'No gateway message.',
+        );
+        continue;
+      }
+      if (!paymentResult?.data?.tracker) {
+        console.error(
+          'SafePay payment status response had an unexpected shape. Data keys:',
+          Object.keys(paymentResult?.data || {}),
+        );
+        continue;
+      }
+
+      successfulLookups += 1;
+      const paymentData = paymentResult.data;
+      if (paymentData.tracker.token !== tracker) continue;
+      if (paymentData.tracker.state !== 'TRACKER_ENDED') continue;
+      if (!paymentAmountMatches(paymentData, Number(order.total_price))) {
+        console.error('SafePay payment verification amount mismatch:', order.id);
+        amountMismatch = true;
+        continue;
+      }
+
+      paidTracker = tracker;
+      break;
     }
 
-    const paymentData = paymentResult.data;
-    if (paymentData.tracker.token !== tracker) {
-      return res.status(502).json({ error: 'SafePay returned a different payment tracker.' });
-    }
-    if (paymentData.tracker.state !== 'TRACKER_ENDED') {
+    if (!paidTracker) {
+      if (amountMismatch) {
+        return res
+          .status(409)
+          .json({ error: 'SafePay payment amount does not match this order.' });
+      }
+      if (successfulLookups === 0) {
+        return res.status(502).json({
+          error: `SafePay status lookup failed${lastLookupStatus ? ` (HTTP ${lastLookupStatus})` : ''}${lastGatewayMessage ? `: ${lastGatewayMessage}` : ''}. Check that SAFEPAY_ENV and SAFEPAY_SECRET_KEY belong to the same SafePay environment.`,
+        });
+      }
       return res.status(200).json({ status: 'Pending Payment' });
-    }
-    if (!paymentAmountMatches(paymentData, Number(order.total_price))) {
-      console.error('SafePay payment verification amount mismatch:', order.id);
-      return res.status(409).json({ error: 'SafePay payment amount does not match this order.' });
     }
 
     const adminSupabase = createClient(supabaseUrl, serviceRoleKey, {

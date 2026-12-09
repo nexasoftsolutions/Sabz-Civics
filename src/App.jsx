@@ -1,24 +1,33 @@
 import SelectDetailsPage from "./Components/SelectDetailsPage"
+import { Route, Routes, useLocation } from "react-router"
 import SelectAreaPage from "./Components/SelectAreaPage"
 import { useAuthSession } from "./hooks/useAuthSession"
 import TreesProducts from "./Components/TreesProducts"
 import VolunteerPage from "./Components/VolunteerPage"
 import ThankYouPage from "./Components/ThankyouPage"
+import { useEffect, useLayoutEffect } from "react"
 import ForgotPassword from "./Auth/ForgotPassword"
 import PaymentPage from "./Components/PaymentPage"
 import { supabase } from "./lib/supaBaseClient"
 import Dashboard from "./Components/Dashboard"
 import LandingPage from "./pages/LandingPage"
 import CartPage from "./Components/CartPage"
-import { Route, Routes } from "react-router"
 import { toast } from "react-toastify"
 import SignUp from "./Auth/Signup"
-import { useEffect } from "react"
 import Login from "./Auth/Login"
 
 const App = () => {
 
   useAuthSession()
+  const location = useLocation()
+
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    const previousScrollBehavior = root.style.scrollBehavior
+    root.style.scrollBehavior = "auto"
+    window.scrollTo(0, 0)
+    root.style.scrollBehavior = previousScrollBehavior
+  }, [location.pathname])
   
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {

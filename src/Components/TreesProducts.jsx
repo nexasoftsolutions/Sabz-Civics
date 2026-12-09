@@ -99,15 +99,15 @@ export default function TreesProducts() {
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface antialiased">
       <header className="sticky top-0 z-30 bg-surface-lowest/95 backdrop-blur-sm border-b border-outline-variant">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 md:h-20 flex items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto max-[359px]:px-2.5 px-4 sm:px-6 lg:px-8 h-16 md:h-20 flex items-center justify-between gap-3 max-[359px]:gap-2">
           <Link
             to={user ? `/dashboard/${routeId}` : "/"}
-            className="flex items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-primary rounded-md shrink-0"
+            className="flex items-center gap-2.5 max-[359px]:gap-1.5 focus-visible:outline-2 focus-visible:outline-primary rounded-md shrink-0"
           >
-            <span className="w-9 h-9 md:w-10 md:h-10 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <span className="w-9 h-9 max-[359px]:w-8 max-[359px]:h-8 md:w-10 md:h-10 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
               <Trees className="w-5 h-5 md:w-6 md:h-6" aria-hidden="true" />
             </span>
-            <span className="font-headline text-base md:text-lg font-bold text-primary leading-none">
+            <span className="font-headline text-base max-[359px]:text-sm md:text-lg font-bold text-primary leading-none">
               Sabz Civic
             </span>
           </Link>
@@ -133,7 +133,7 @@ export default function TreesProducts() {
                 </Link>
               </nav>
 
-              <div className="relative flex items-center gap-2 sm:gap-3 shrink-0">
+              <div className="relative flex items-center gap-2 sm:gap-3 max-[359px]:gap-1.5 shrink-0">
                 <div
                   onPointerDown={(event) => event.stopPropagation()}
                 >
@@ -146,20 +146,21 @@ export default function TreesProducts() {
                     aria-haspopup="true"
                     aria-expanded={isProfileOpen}
                     aria-controls="profile-menu"
-                    className="inline-flex items-center gap-1.5 px-3 sm:px-4 min-h-10 rounded-full bg-surface-container-low text-on-surface-container hover:bg-primary-container font-label text-xs sm:text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary"
+                    aria-label="Log out"
+                    className="inline-flex items-center gap-1.5 px-3 sm:px-4 max-[359px]:w-9 max-[359px]:justify-center max-[359px]:px-0 min-h-10 rounded-full bg-surface-container-low text-on-surface-container hover:bg-primary-container font-label text-xs sm:text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary"
                   >
                     <LogOut className="w-4 h-4" aria-hidden="true" />
-                    <span>Log Out</span>
+                    <span className="max-[359px]:hidden">Log Out</span>
                   </button>
                 </div>
 
                 <Link
                   to={`/add-to-cart/${routeId}`}
                   aria-label={`View cart with ${totalQty} trees`}
-                  className="relative inline-flex items-center gap-1.5 px-3.5 sm:px-4 min-h-10 rounded-full bg-primary-container text-on-primary-container hover:bg-outline-variant font-label text-xs sm:text-sm font-semibold transition-colors duration-150"
+                  className="relative inline-flex items-center gap-1.5 px-3.5 sm:px-4 max-[359px]:gap-1 max-[359px]:px-2 min-h-10 rounded-full bg-primary-container text-on-primary-container hover:bg-outline-variant font-label text-xs sm:text-sm font-semibold transition-colors duration-150"
                 >
                   <ShoppingBag className="w-4 h-4" aria-hidden="true" />
-                  <span>Cart</span>
+                  <span className="max-[359px]:hidden">Cart</span>
                   <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-primary text-on-primary font-label text-xs font-bold tabular-nums">
                     {totalQty}
                   </span>
@@ -207,13 +208,14 @@ export default function TreesProducts() {
                 </Link>
               </nav>
 
-              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              <div className="flex items-center gap-2 sm:gap-3 max-[359px]:gap-1.5 shrink-0">
                 <Link
                   to={GUEST_LOGIN_PATH}
-                  className="inline-flex items-center gap-1.5 px-3 sm:px-4 min-h-10 rounded-full bg-primary-container text-on-primary-container hover:bg-outline-variant font-label text-xs sm:text-sm font-semibold transition-colors duration-150"
+                  aria-label="My planted trees"
+                  className="inline-flex items-center gap-1.5 px-3 sm:px-4 max-[359px]:w-9 max-[359px]:justify-center max-[359px]:px-0 min-h-10 rounded-full bg-primary-container text-on-primary-container hover:bg-outline-variant font-label text-xs sm:text-sm font-semibold transition-colors duration-150"
                 >
                   <User className="w-4 h-4" aria-hidden="true" />
-                  <span>My Trees</span>
+                  <span className="max-[359px]:hidden">My Trees</span>
                 </Link>
                 <Link
                   to={GUEST_LOGIN_PATH}

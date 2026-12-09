@@ -44,7 +44,7 @@ export default function Dashboard() {
 
   const userQuery = useQuery({
     queryKey: ["dashboard-user"],
-    retry: false,
+    retry: 1,
     queryFn: async () => {
       const {
         data: { user },
@@ -61,7 +61,7 @@ export default function Dashboard() {
   const ordersQuery = useQuery({
     queryKey: ["dashboard-orders", userId],
     enabled: Boolean(userId),
-    retry: false,
+    retry: 1,
     refetchInterval: isConfirmingPayment ? 3000 : false,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -144,7 +144,7 @@ export default function Dashboard() {
   const totalsQuery = useQuery({
     queryKey: ["dashboard-donation-totals", userId],
     enabled: Boolean(userId),
-    retry: false,
+    retry: 1,
     refetchInterval: shouldRefreshPaymentData ? 3000 : false,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("get_my_donation_totals");
@@ -188,6 +188,19 @@ export default function Dashboard() {
   ]
     .filter(Boolean)
     .join("; ");
+  const hasDashboardErrors = Boolean(dashboardErrors);
+  const hasDashboardNetworkError = [
+    userQuery.error,
+    ordersQuery.error,
+    totalsQuery.error,
+  ].some(
+    (error) =>
+      error?.name === "TypeError" ||
+      /load failed|failed to fetch/i.test(error?.message || ""),
+  );
+  const dashboardErrorMessage = hasDashboardNetworkError
+    ? "We couldn't connect to load your dashboard. Check your internet connection and try again."
+    : "We couldn't load some dashboard information. Please try again.";
   const isDashboardLoading =
     userQuery.isLoading ||
     (Boolean(userId) &&
@@ -343,7 +356,11 @@ export default function Dashboard() {
               Donation History
             </h2>
             <span className="font-label text-xs sm:text-sm font-semibold text-on-surface-variant tabular-nums">
-              {orders.length} orders
+              {ordersQuery.isLoading
+                ? "…"
+                : ordersQuery.isSuccess && !ordersQuery.isError
+                  ? `${orders.length} orders`
+                  : "—"}
             </span>
           </div>
           {paymentVerificationQuery.data?.status === "Paid" && (
@@ -386,10 +403,58 @@ export default function Dashboard() {
               Loading dashboard data...
             </p>
           )}
-          {dashboardErrors && (
-            <p role="alert" className="text-sm text-red-700">
-              Could not load dashboard data: {dashboardErrors}
-            </p>
+          {hasDashboardErrors && (
+            <div
+              role="alert"
+              className="flex flex-col items-start gap-2 text-sm text-red-700"
+            >
+              <p>{dashboardErrorMessage}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (userQuery.isError) {
+                    void userQuery.refetch();
+                    return;
+                  }
+                  if (ordersQuery.isError) void ordersQuery.refetch();
+                  if (totalsQuery.isError) void totalsQuery.refetch();
+                }}
+                disabled={isDashboardLoading}
+                className="font-semibold underline disabled:opacity-60"
+              >
+                {isDashboardLoading ? "Retrying..." : "Try again"}
+              </button>
+              <details className="text-xs">
+                <summary className="cursor-pointer">Technical details</summary>
+                <p className="mt-1 wrap-break-word">{dashboardErrors}</p>
+              </details>
+            </div>
+          )}
+
+          {ordersQuery.isSuccess &&
+            !ordersQuery.isError &&
+            orders.length === 0 && (
+              <div className="flex flex-col items-center gap-3 rounded-2xl border border-outline-variant bg-surface-lowest px-5 py-8 text-center">
+                <Leaf
+                  className="h-8 w-8 text-primary"
+                  aria-hidden="true"
+                />
+                <div className="flex flex-col gap-1">
+                  <h3 className="font-title text-lg font-bold text-on-surface">
+                    No donations yet
+                  </h3>
+                  <p className="max-w-md font-body text-sm text-on-surface-variant">
+                    Your donation history and planted-tree details will appear
+                    here after your first order.
+                  </p>
+                </div>
+                <Link
+                  to={`/donate-tree/${routeId}`}
+                  className="inline-flex min-h-10 items-center justify-center rounded-full bg-primary px-5 py-2 font-label text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover"
+                >
+                  Explore trees
+                </Link>
+              </div>
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">

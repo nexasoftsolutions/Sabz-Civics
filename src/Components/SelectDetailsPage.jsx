@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Trees, User, Phone, Heart, Calendar, MessageSquare, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Trees, User, Phone, Heart, MessageSquare, ShieldCheck } from "lucide-react";
 import { Link, useNavigate, useLocation } from "react-router";
 import { useDispatch, useSelector } from "react-redux";
 import { useRouteId } from "../hooks/useRouteId";
@@ -359,23 +359,18 @@ export default function SelectDetailsPage() {
                 >
                   Occasion
                 </label>
-                <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant">
-                    <Calendar className="w-4 h-4" aria-hidden="true" />
-                  </span>
-                  <select
-                    id="occasion-select"
-                    {...register("occasion")}
-                    className="w-full min-h-12 pl-10 pr-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                  >
-                    <option value="">Select an occasion (optional)</option>
-                    <option value="birthday">Birthday</option>
-                    <option value="anniversary">Anniversary</option>
-                    <option value="memorial">Memorial</option>
-                    <option value="sadaqah">General Sadaqah / Charity</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
+                <select
+                  id="occasion-select"
+                  {...register("occasion")}
+                  className="w-full min-h-12 px-4 pr-10 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-body text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                >
+                  <option value="">Select an occasion (optional)</option>
+                  <option value="birthday">Birthday</option>
+                  <option value="anniversary">Anniversary</option>
+                  <option value="memorial">Memorial</option>
+                  <option value="sadaqah">General Sadaqah / Charity</option>
+                  <option value="other">Other</option>
+                </select>
               </div>
 
               <div className="flex flex-col gap-1.5">

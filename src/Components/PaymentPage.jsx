@@ -169,9 +169,9 @@ export default function PaymentPage() {
   });
 
   return (
-    <div className="min-h-screen flex flex-col bg-surface text-on-surface antialiased">
+    <div className="min-h-screen w-full min-w-0 overflow-x-clip flex flex-col bg-surface text-on-surface antialiased">
       <header className="sticky top-0 z-30 bg-surface-lowest/95 backdrop-blur-sm border-b border-outline-variant">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 flex flex-col gap-2.5">
+        <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 flex flex-col gap-2.5">
           <div className="flex items-center justify-between gap-3">
             <Link
               to={`/select-details/${routeId}`}
@@ -181,13 +181,13 @@ export default function PaymentPage() {
               <ArrowLeft className="w-5 h-5" aria-hidden="true" />
             </Link>
 
-            <div className="flex items-center gap-2">
+            <div className="min-w-0 flex items-center justify-center gap-2">
               <span className="hidden sm:inline-flex items-center gap-1.5 text-primary font-headline text-sm font-bold">
                 <Trees className="w-4 h-4" aria-hidden="true" />
                 <span>Sabz Civic</span>
               </span>
               <span className="hidden sm:inline text-outline-variant">•</span>
-              <span className="font-label text-xs sm:text-sm font-semibold text-primary tabular-nums">
+              <span className="min-w-0 font-label text-xs sm:text-sm font-semibold text-primary tabular-nums text-center">
                 Step 4 of 4: Payment
               </span>
             </div>
@@ -208,15 +208,15 @@ export default function PaymentPage() {
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10 lg:pt-12 pb-32 sm:pb-16 flex flex-col gap-6 sm:gap-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-          <aside className="lg:col-span-5 bg-primary-container text-on-primary-container rounded-2xl p-6 sm:p-7 flex flex-col gap-5 border border-primary/20 lg:sticky lg:top-28">
-            <div className="flex items-center justify-between gap-2">
+      <main className="min-w-0 flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10 lg:pt-12 pb-32 sm:pb-16 flex flex-col gap-6 sm:gap-8">
+        <div className="min-w-0 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          <aside className="min-w-0 lg:col-span-5 bg-primary-container text-on-primary-container rounded-2xl p-4 sm:p-7 flex flex-col gap-5 border border-primary/20 lg:sticky lg:top-28">
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-lowest text-primary font-label text-xs font-semibold shadow-xs">
                 <Trees className="w-4 h-4" aria-hidden="true" />
                 <span>Order Summary</span>
               </span>
-              <span className="font-label text-xs font-semibold text-primary tabular-nums">
+              <span className="max-w-full wrap-break-word font-label text-xs font-semibold text-primary tabular-nums sm:max-w-[55%] sm:text-right">
                 {selectedArea || "No area selected"}
               </span>
             </div>
@@ -225,12 +225,12 @@ export default function PaymentPage() {
               {selectedTrees.map((item, idx) => (
                 <div
                   key={item.id ?? item.name ?? idx}
-                  className="flex items-center justify-between gap-2 bg-surface-lowest/70 px-3.5 py-2.5 rounded-xl text-sm"
+                  className="min-w-0 flex items-start justify-between gap-3 bg-surface-lowest/70 px-3.5 py-2.5 rounded-xl text-sm"
                 >
-                  <span className="font-body font-medium text-on-surface">
+                  <span className="min-w-0 wrap-break-word font-body font-medium text-on-surface">
                     {item.qty}× {item.name} {item.price === 0 ? "(Free)" : ""}
                   </span>
-                  <span className="font-label font-semibold text-primary tabular-nums">
+                  <span className="shrink-0 text-right font-label font-semibold text-primary tabular-nums">
                     {item.price === 0
                       ? "FREE"
                       : `PKR ${(item.price * item.qty).toLocaleString("en-US")}`}
@@ -239,25 +239,25 @@ export default function PaymentPage() {
               ))}
             </div>
 
-            <div className="pt-4 border-t border-primary/20 flex items-center justify-between">
+            <div className="pt-4 border-t border-primary/20 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <span className="font-title text-base font-bold text-on-surface">
                 Total Due
               </span>
-              <span className="font-display text-2xl font-extrabold text-primary tabular-nums">
+              <span className="max-w-full wrap-break-word font-display text-xl sm:text-2xl font-extrabold text-primary tabular-nums">
                 PKR {totalPrice.toLocaleString("en-US")}
               </span>
             </div>
 
-            <div className="flex items-center gap-2 pt-1 font-body text-xs text-on-primary-container">
+            <div className="min-w-0 flex items-start gap-2 pt-1 font-body text-xs text-on-primary-container">
               <ShieldCheck
                 className="w-4 h-4 text-primary shrink-0"
                 aria-hidden="true"
               />
-              <span>Your order is processed after the gateway confirms payment.</span>
+              <span className="min-w-0">Your order is processed after the gateway confirms payment.</span>
             </div>
           </aside>
 
-          <div className="lg:col-span-7 bg-surface-lowest rounded-2xl p-6 sm:p-8 lg:p-10 shadow-[0_4px_20px_rgba(0,0,0,0.05)] border border-outline-variant/60 flex flex-col gap-6">
+          <div className="min-w-0 lg:col-span-7 bg-surface-lowest rounded-2xl p-4 sm:p-8 lg:p-10 shadow-[0_4px_20px_rgba(0,0,0,0.05)] border border-outline-variant/60 flex flex-col gap-6">
             <div className="flex flex-col gap-1.5">
               <h1 className="font-headline text-xl sm:text-2xl font-bold text-on-surface">
                 Payment method
@@ -270,7 +270,7 @@ export default function PaymentPage() {
             <div
               role="tablist"
               aria-label="Payment methods"
-              className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-surface-container-low border border-outline-variant"
+              className="grid min-w-0 grid-cols-3 gap-1 p-1 rounded-xl bg-surface-container-low border border-outline-variant"
             >
               {[
                 { id: "card", label: "Card", Icon: CreditCard },
@@ -286,14 +286,14 @@ export default function PaymentPage() {
                     setMethod(id);
                     checkoutMutation.reset();
                   }}
-                  className={`min-h-10.5 cursor-pointer px-3 rounded-lg font-label text-xs sm:text-sm font-semibold transition-colors duration-150 inline-flex items-center justify-center gap-1.5 ${
+                  className={`min-h-14 min-w-0 cursor-pointer flex-col px-1 rounded-lg font-label text-[10px] sm:min-h-10.5 sm:flex-row sm:px-3 sm:text-sm font-semibold transition-colors duration-150 inline-flex items-center justify-center gap-1 sm:gap-1.5 ${
                     method === id
                       ? "bg-primary text-on-primary shadow-xs"
                       : "text-on-surface-variant hover:text-primary"
                   }`}
                 >
-                  <Icon className="w-4 h-4" aria-hidden="true" />
-                  <span>{label}</span>
+                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="max-w-full truncate">{label}</span>
                 </button>
               ))}
             </div>
@@ -365,7 +365,7 @@ export default function PaymentPage() {
                       );
                     }}
                     placeholder="03001234567"
-                    className="w-full min-h-12 px-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-mono text-sm tabular-nums placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                    className="w-full min-w-0 max-w-full min-h-12 px-4 py-3 rounded-xl bg-surface border border-outline-variant text-on-surface font-mono text-sm tabular-nums placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
                   />
                   {errors.walletPhone && (
                     <p
@@ -435,10 +435,10 @@ export default function PaymentPage() {
               checkoutMutation.isPending ||
               !isValid
             }
-            className="w-full inline-flex cursor-pointer items-center justify-center gap-2 min-h-12 px-6 py-3 rounded-xl bg-primary text-on-primary font-label text-[15px] font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.08)] disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full min-w-0 inline-flex cursor-pointer items-center justify-center gap-2 min-h-12 px-3 sm:px-6 py-3 rounded-xl bg-primary text-on-primary font-label text-sm sm:text-[15px] font-semibold hover:bg-primary-hover active:scale-[0.99] transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary shadow-[0_4px_20px_rgba(0,0,0,0.08)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Lock className="w-4 h-4" aria-hidden="true" />
-            <span className="tabular-nums">
+            <span className="min-w-0 wrap-break-word text-center tabular-nums">
               {checkoutMutation.isPending
                 ? "Starting checkout..."
                 : `Continue to SafePay - PKR ${totalPrice.toLocaleString("en-US")}`}

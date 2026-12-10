@@ -1,5 +1,16 @@
 # React + Vite
 
+## Paid-order confirmation emails
+
+After a SafePay payment is confirmed, the server sends an order confirmation to the email address on the customer's account. The email includes a plantation certificate PDF and a payment receipt PDF.
+
+Configure these server-side environment variables in Vercel:
+
+- `RESEND_API_KEY`: a Resend API key.
+- `ORDER_EMAIL_FROM`: a sender such as `Sabz Civic <orders@your-verified-domain.com>`.
+
+The sender domain must be verified with Resend and have its DNS records configured. Do not use the `vercel.app` project subdomain as the sender domain. Keep the API key server-side; never expose it through a `VITE_` variable.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

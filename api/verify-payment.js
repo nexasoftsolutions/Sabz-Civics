@@ -7,6 +7,7 @@ import {
   paidAmountMatches,
   readOrderId,
 } from './payment-match.js';
+import { sendOrderConfirmationEmail } from '../server/orderConfirmationEmail.js';
 
 const SAFEPAY_ENVIRONMENTS = {
   sandbox: 'https://sandbox.api.getsafepay.com',
@@ -58,6 +59,10 @@ export default async function handler(req, res) {
     if (authError || !user) {
       return res.status(401).json({ error: 'Your sign-in session is invalid.' });
     }
+
+    const adminSupabase = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
 
     let order = await findOrderForPayment(userSupabase, {
       orderId,
@@ -112,6 +117,9 @@ export default async function handler(req, res) {
     if (!order) return res.status(404).json({ error: 'Order not found.' });
 
     if (order.status === 'Paid' || order.status === 'Confirmed') {
+      if (order.status === 'Paid') {
+        await sendOrderConfirmationEmail(adminSupabase, order.id);
+      }
       return res.status(200).json({ status: order.status });
     }
     if (order.status !== 'Pending Payment') {
@@ -217,9 +225,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ status: 'Pending Payment' });
     }
 
-    const adminSupabase = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
     const updatedOrder = await markOrderPaid(adminSupabase, order);
     if (!updatedOrder) {
       const latestOrder = await findOrderForPayment(userSupabase, {
@@ -231,6 +236,7 @@ export default async function handler(req, res) {
       }
     }
 
+    await sendOrderConfirmationEmail(adminSupabase, order.id);
     return res.status(200).json({ status: 'Paid' });
   } catch (error) {
     console.error('Unable to verify SafePay payment:', error);

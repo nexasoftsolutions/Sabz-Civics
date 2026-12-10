@@ -9,6 +9,7 @@ import {
   readOrderId,
   readTrackerToken,
 } from './payment-match.js';
+import { sendOrderConfirmationEmail } from '../server/orderConfirmationEmail.js';
 
 export const config = { api: { bodyParser: false } };
 
@@ -137,8 +138,7 @@ export default async function handler(req, res) {
       });
       return res.status(400).json({ error: 'Payment does not match this order.' });
     }
-    // Already processed (SafePay can deliver the same event more than once).
-    if (order.status !== 'Pending Payment') {
+    if (!['Pending Payment', 'Paid'].includes(order.status)) {
       console.log('SafePay webhook: order is not pending, status =', order.status);
       return res.status(200).json({ received: true });
     }
@@ -163,19 +163,22 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Payment currency does not match order.' });
     }
 
-    const updatedOrder = await markOrderPaid(supabase, order);
-    if (!updatedOrder) {
-      const currentOrder = await findOrderForPayment(supabase, { orderId: order.id });
-      if (currentOrder?.status !== 'Paid') {
-        throw new Error('Order status was not updated after payment confirmation.');
+    if (order.status === 'Pending Payment') {
+      const updatedOrder = await markOrderPaid(supabase, order);
+      if (!updatedOrder) {
+        const currentOrder = await findOrderForPayment(supabase, { orderId: order.id });
+        if (currentOrder?.status !== 'Paid') {
+          throw new Error('Order status was not updated after payment confirmation.');
+        }
       }
     }
 
+    await sendOrderConfirmationEmail(supabase, order.id);
     console.log('SafePay webhook: order marked Paid:', order.id);
     return res.status(200).json({ received: true });
   } catch (error) {
     // A non-2xx response makes SafePay retry the delivery.
-    console.error('SafePay webhook could not update the order:', error);
-    return res.status(500).json({ error: 'Could not update the order.' });
+    console.error('SafePay webhook could not finish payment processing:', error);
+    return res.status(500).json({ error: 'Could not finish payment confirmation.' });
   }
 }

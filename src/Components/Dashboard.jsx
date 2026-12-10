@@ -27,7 +27,11 @@ export default function Dashboard() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
 
-  const returnedOrderId = searchParams.get("order");
+  const returnedOrderId = (
+    searchParams.get("order") || searchParams.get("order_id") || ""
+  )
+    .split(/[?&]/, 1)[0]
+    .trim();
   const returnedTracker = searchParams.get("tracker");
   const justReturnedFromPayment =
     searchParams.get("payment") === "returned" || Boolean(returnedTracker);
@@ -62,7 +66,15 @@ export default function Dashboard() {
     queryKey: ["dashboard-orders", userId],
     enabled: Boolean(userId),
     retry: 1,
-    refetchInterval: isConfirmingPayment ? 3000 : false,
+    refetchInterval: (query) =>
+      isConfirmingPayment &&
+      !query.state.data?.some(
+        (order) =>
+          order.id === returnedOrderId &&
+          ["Paid", "Confirmed"].includes(order.status),
+      )
+        ? 3000
+        : false,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
@@ -77,6 +89,11 @@ export default function Dashboard() {
       return data;
     },
   });
+  const returnedOrder = (ordersQuery.data || []).find(
+    (order) => order.id === returnedOrderId || order.order_code === returnedOrderId,
+  );
+  const returnedOrderIsPaid =
+    returnedOrder?.status === "Paid" || returnedOrder?.status === "Confirmed";
   const pendingOrder = (ordersQuery.data || []).find(
     (order) => order.status === "Pending Payment",
   );
@@ -91,6 +108,7 @@ export default function Dashboard() {
     ],
     enabled: Boolean(
       userId &&
+        !returnedOrderIsPaid &&
         (justReturnedFromPayment || pendingOrder) &&
         (verifyOrderId || verifyTracker),
     ),
@@ -140,6 +158,7 @@ export default function Dashboard() {
 
   const shouldRefreshPaymentData =
     isConfirmingPayment &&
+    !returnedOrderIsPaid &&
     paymentVerificationQuery.data?.status !== "Paid";
   const totalsQuery = useQuery({
     queryKey: ["dashboard-donation-totals", userId],
@@ -363,7 +382,8 @@ export default function Dashboard() {
                   : "—"}
             </span>
           </div>
-          {paymentVerificationQuery.data?.status === "Paid" && (
+          {(paymentVerificationQuery.data?.status === "Paid" ||
+            returnedOrderIsPaid) && (
             <p role="status" className="text-sm text-primary font-semibold">
               Payment confirmed. Your order and donation totals have been updated.
             </p>
@@ -375,7 +395,7 @@ export default function Dashboard() {
                 order details automatically.
               </p>
             )}
-          {paymentVerificationQuery.error && (
+          {paymentVerificationQuery.error && !returnedOrderIsPaid && (
             <div
               role="alert"
               className="flex flex-col items-start gap-2 text-sm text-red-700"

@@ -207,6 +207,7 @@ export default async function handler(req, res) {
 
     const successUrl = new URL(`/dashboard/${routeId}`, appUrl);
     successUrl.searchParams.set('order', order.id);
+    successUrl.searchParams.set('payment', 'returned');
     const cancelUrl = new URL(`/process-payment/${routeId}`, appUrl);
     cancelUrl.searchParams.set('payment', 'cancelled');
 
@@ -215,7 +216,6 @@ export default async function handler(req, res) {
     checkoutUrl.searchParams.set('tracker', trackerToken);
     checkoutUrl.searchParams.set('tbt', tbt);
     checkoutUrl.searchParams.set('source', 'hosted');
-    checkoutUrl.searchParams.set('order_id', orderId);
     checkoutUrl.searchParams.set('redirect_url', successUrl.toString());
     checkoutUrl.searchParams.set('cancel_url', cancelUrl.toString());
 
